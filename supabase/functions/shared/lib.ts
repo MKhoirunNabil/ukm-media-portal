@@ -1,0 +1,386 @@
+/**
+ * Shared helpers for UKM Event Media Edge Functions.
+ * Used by google-oauth, upload-session, upload-complete, and admin-media.
+ */
+
+// ---------------------------------------------------------------------------
+// Environment / constants
+// ---------------------------------------------------------------------------
+
+const GDRIVE_API = 'https://www.googleapis.com';
+
+export interface EdgeEnv {
+  SUPABASE_URL: string;
+  SUPABASE_SERVICE_ROLE_KEY: string;
+  ALLOWED_ORIGIN: string;
+  GOOGLE_CLIENT_ID: string;
+  GOOGLE_CLIENT_SECRET: string;
+  GOOGLE_REDIRECT_URI: string;
+}
+
+export function getEnv(): EdgeEnv {
+  const required = [
+    'SUPABASE_URL',
+    'SUPABASE_SERVICE_ROLE_KEY',
+    'ALLOWED_ORIGIN',
+    'GOOGLE_CLIENT_ID',
+    'GOOGLE_CLIENT_SECRET',
+    'GOOGLE_REDIRECT_URI',
+  ] as const;
+  for (const key of required) {
+    if (!Deno.env.get(key)) {
+      throw new Error(`Edge function environment variable ${key} is not configured.`);
+    }
+  }
+  return {
+    SUPABASE_URL: Deno.env.get('SUPABASE_URL')!,
+    SUPABASE_SERVICE_ROLE_KEY: Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,
+    ALLOWED_ORIGIN: Deno.env.get('ALLOWED_ORIGIN')!,
+    GOOGLE_CLIENT_ID: Deno.env.get('GOOGLE_CLIENT_ID')!,
+    GOOGLE_CLIENT_SECRET: Deno.env.get('GOOGLE_CLIENT_SECRET')!,
+    GOOGLE_REDIRECT_URI: Deno.env.get('GOOGLE_REDIRECT_URI')!,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// CORS
+// ---------------------------------------------------------------------------
+
+export const CORS_HEADERS: HeadersInit = {
+  'Access-Control-Allow-Origin': getAllowedOrigin(),
+  'Access-Control-Allow-Methods': 'GET, POST, PATCH, PUT, DELETE, OPTIONS',
+  'Access-Control-Allow-Headers':
+    'Content-Type, Authorization, Range, X-Requested-With',
+  'Access-Control-Max-Age': '86400',
+};
+
+export function getAllowedOrigin(): string {
+  const origin = Deno.env.get('ALLOWED_ORIGIN') ?? '*';
+  return origin;
+}
+
+export function cors(res: Response): Response {
+  for (const [k, v] of Object.entries(CORS_HEADERS)) {
+    res.headers.set(k, v);
+  }
+  return res;
+}
+
+export function corsOptions(): Response {
+  return cors(new Response('', { status: 204 }));
+}
+
+export function redirect(location: string): Response {
+  return cors(
+    new Response(null, {
+      status: 303,
+      headers: { Location: location },
+    }),
+  )
+}
+
+// ---------------------------------------------------------------------------
+// JSON responses
+// ---------------------------------------------------------------------------
+
+export function json(data: unknown, status = 200, headers: Record<string, string> = {}): Response {
+  return cors(
+    new Response(JSON.stringify(data), {
+      status,
+      headers: {
+        'Content-Type': 'application/json; charset=utf-8',
+        ...headers,
+      },
+    }),
+  );
+}
+
+export function errorResponse(message: string, status: number): Response {
+  return json({ error: message }, status);
+}
+
+// ---------------------------------------------------------------------------
+// Supabase admin client (service role — bypasses RLS)
+// ---------------------------------------------------------------------------
+
+export async function getSupabaseAdmin() {
+  const { createClient } = await import(
+    'https://esm.sh/@supabase/supabase-js@2.45.4'
+  );
+  const env = getEnv();
+  return createClient(env.SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Settings helpers
+// ---------------------------------------------------------------------------
+
+export type Settings = {
+  google_access_token: string | null;
+  google_refresh_token: string | null;
+  google_token_expires_at: string | null;
+  drive_root_folder_id: string;
+  upload_code: string;
+  upload_enabled: string;
+  max_file_size_mb: string;
+  allowed_extensions: string;
+};
+
+const SETTING_KEYS = [
+  'google_access_token',
+  'google_refresh_token',
+  'google_token_expires_at',
+  'drive_root_folder_id',
+  'upload_code',
+  'upload_enabled',
+  'max_file_size_mb',
+  'allowed_extensions',
+] as const;
+
+export async function getSettings(): Promise<Settings> {
+  const supabase = await getSupabaseAdmin();
+  const { data, error } = await supabase
+    .from('settings')
+    .select('key, value')
+    .in('key', SETTING_KEYS);
+  if (error) throw new Error(`Gagal memuat pengaturan: ${error.message}`);
+
+  const map = new Map((data ?? []).map((r) => [r.key, r.value]));
+  return {
+    google_access_token: map.get('google_access_token'),
+    google_refresh_token: map.get('google_refresh_token'),
+    google_token_expires_at: map.get('google_token_expires_at'),
+    drive_root_folder_id: map.get('drive_root_folder_id') ?? '',
+    upload_code: map.get('upload_code') ?? '',
+    upload_enabled: map.get('upload_enabled') ?? 'false',
+    max_file_size_mb: map.get('max_file_size_mb') ?? '10240',
+    allowed_extensions: map.get('allowed_extensions') ?? 'mp4,mov,mkv,webm,avi,m4v,jpg,jpeg,png,webp,gif',
+  };
+}
+
+export async function updateSetting(key: string, value: string): Promise<void> {
+  const supabase = await getSupabaseAdmin();
+  const { error } = await supabase.from('settings').upsert({ key, value, updated_at: new Date().toISOString() });
+  if (error) throw new Error(`Gagal menyimpan pengaturan ${key}: ${error.message}`);
+}
+
+// ---------------------------------------------------------------------------
+// Google OAuth / token refresh
+// ---------------------------------------------------------------------------
+
+export const GOOGLE_DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive';
+
+export function buildOAuthConsentUrl(): string {
+  const env = getEnv();
+  const params = new URLSearchParams({
+    client_id: env.GOOGLE_CLIENT_ID,
+    redirect_uri: env.GOOGLE_REDIRECT_URI,
+    response_type: 'code',
+    access_type: 'offline',
+    prompt: 'consent',
+    scope: GOOGLE_DRIVE_SCOPE,
+  });
+  return `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`;
+}
+
+export interface GoogleTokens {
+  access_token: string;
+  refresh_token: string;
+  expires_at: number; // epoch ms
+}
+
+export async function exchangeCodeForTokens(code: string): Promise<GoogleTokens> {
+  const env = getEnv();
+  const body = new URLSearchParams({
+    code,
+    client_id: env.GOOGLE_CLIENT_ID,
+    client_secret: env.GOOGLE_CLIENT_SECRET,
+    redirect_uri: env.GOOGLE_REDIRECT_URI,
+    grant_type: 'authorization_code',
+  });
+  const res = await fetch('https://oauth2.googleapis.com/token', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body,
+  });
+  if (!res.ok) {
+    const detail = await res.text();
+    throw new Error(`Gagal menukar kode otorisasi Google: ${detail}`);
+  }
+  const data = await res.json();
+  return {
+    access_token: data.access_token as string,
+    refresh_token: (data.refresh_token as string) ?? '',
+    expires_at: Date.now() + (data.expires_in as number) * 1000,
+  };
+}
+
+export async function refreshAccessToken(refreshToken: string): Promise<{ accessToken: string; expiresAt: number }> {
+  const env = getEnv();
+  const body = new URLSearchParams({
+    client_id: env.GOOGLE_CLIENT_ID,
+    client_secret: env.GOOGLE_CLIENT_SECRET,
+    refresh_token: refreshToken,
+    grant_type: 'refresh_token',
+  });
+  const res = await fetch('https://oauth2.googleapis.com/token', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body,
+  });
+  if (res.status === 400) {
+    const detail = await res.text();
+    throw new Error(
+      `Otorisasi Google Drive telah kedaluwarsa. Silakan hubungkan ulang akun di halaman Pengaturan. (${detail})`,
+    );
+  }
+  if (!res.ok) {
+    const detail = await res.text();
+    throw new Error(`Gagal memperbarui token Google Drive: ${detail}`);
+  }
+  const data = await res.json();
+  return {
+    accessToken: data.access_token as string,
+    expiresAt: Date.now() + (data.expires_in as number) * 1000,
+  };
+}
+
+/**
+ * Returns a valid Google Drive access token, refreshing automatically when
+ * now + 90s >= expires_at. Throws the actionable Indonesian error when the
+ * refresh fails with invalid_grant / invalid_client.
+ */
+export async function getValidAccessToken(): Promise<string> {
+  const settings = await getSettings();
+  if (!settings.google_refresh_token) {
+    throw new Error(
+      'Akun Google Drive belum terhubung. Silakan hubungkan akun di halaman Pengaturan.',
+    );
+  }
+
+  const expiresAt = settings.google_token_expires_at
+    ? new Date(settings.google_token_expires_at).getTime()
+    : 0;
+
+  if (settings.google_access_token && Date.now() + 90_000 < expiresAt) {
+    return settings.google_access_token;
+  }
+
+  const refreshed = await refreshAccessToken(settings.google_refresh_token);
+  await updateSetting('google_access_token', refreshed.accessToken);
+  await updateSetting('google_token_expires_at', new Date(refreshed.expiresAt).toISOString());
+  return refreshed.accessToken;
+}
+
+// ---------------------------------------------------------------------------
+// Google Drive helpers
+// ---------------------------------------------------------------------------
+
+export interface DriveFile {
+  id: string;
+  name: string;
+  mimeType: string;
+  size?: string;
+  webViewLink?: string;
+  parents?: string[];
+  thumbnailLink?: string;
+}
+
+export async function driveGetFileMeta(accessToken: string, fileId: string, fields = 'id,name,mimeType,size,webViewLink,parents,thumbnailLink'): Promise<DriveFile> {
+  const res = await fetch(
+    `${GDRIVE_API}/drive/v3/files/${encodeURIComponent(fileId)}?fields=${fields}&supportsAllDrives=true`,
+    { headers: { Authorization: `Bearer ${accessToken}` } },
+  );
+  if (res.status === 404) return null as unknown as DriveFile;
+  if (!res.ok) {
+    const detail = await res.text();
+    throw new Error(`Gagal memuat data file Drive: ${detail}`);
+  }
+  return (await res.json()) as DriveFile;
+}
+
+/**
+ * Root containment security guard.
+ * Walks the `parents` chain (max depth 12) and verifies the item resides
+ * inside `drive_root_folder_id`. Returns the file metadata, or throws a
+ * NotFoundError when outside the root.
+ */
+export class NotFoundError extends Error {
+  constructor(message = 'Item tidak ditemukan atau berada di luar folder utama.') {
+    super(message);
+    this.name = 'NotFoundError';
+  }
+}
+
+const MAX_DEPTH = 12;
+
+export async function assertWithinRoot(accessToken: string, itemId: string, rootFolderId: string): Promise<DriveFile> {
+  if (!rootFolderId) {
+    throw new Error('Folder utama Google Drive belum dikonfigurasi di Pengaturan.');
+  }
+  if (itemId === rootFolderId) {
+    return driveGetFileMeta(accessToken, itemId, 'id,name,mimeType,size,webViewLink,parents,thumbnailLink');
+  }
+
+  // Walk parents chain upward.
+  let currentId: string | undefined = itemId;
+  const seen = new Set<string>([itemId]);
+  let current: DriveFile | null = null;
+
+  for (let depth = 0; depth < MAX_DEPTH && currentId; depth++) {
+    current = await driveGetFileMeta(accessToken, currentId);
+    if (!current) throw new NotFoundError();
+    if (currentId === rootFolderId) {
+      return current;
+    }
+    const parents = current.parents ?? [];
+    currentId = parents[0];
+    if (currentId && seen.has(currentId)) {
+      // Cycle — treat as outside root.
+      throw new NotFoundError('Siklus struktur folder terdeteksi.');
+    }
+    seen.add(currentId);
+  }
+
+  throw new NotFoundError();
+}
+
+export function fileExtension(name: string): string {
+  const i = name.lastIndexOf('.');
+  return i >= 0 ? name.slice(i + 1).toLowerCase() : '';
+}
+
+export function isVideoMime(mime: string): boolean {
+  return mime.startsWith('video/');
+}
+
+export function isImageMime(mime: string): boolean {
+  return mime.startsWith('image/');
+}
+
+// ---------------------------------------------------------------------------
+// Supabase auth verification (for admin-media)
+// ---------------------------------------------------------------------------
+
+/**
+ * Verifies a Supabase JWT from the Authorization header and returns the user id.
+ * Returns null when the request is unauthenticated.
+ */
+export async function verifySupabaseJwt(authHeader: string | null): Promise<string | null> {
+  if (!authHeader) return null;
+  const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : authHeader;
+  if (!token) return null;
+
+  const env = getEnv();
+  const res = await fetch(`${env.SUPABASE_URL}/auth/v1/user`, {
+    headers: {
+      Authorization: `Bearer ${token}`,
+      apikey: env.SUPABASE_SERVICE_ROLE_KEY,
+    },
+  });
+  if (!res.ok) return null;
+  const data = await res.json();
+  return data?.id ?? null;
+}
