@@ -65,9 +65,8 @@ ukm-media-portal/
 
 | Variabel | Nilai |
 | --- | --- |
-| `VITE_SUPABASE_URL` | URL proyek Supabase (`https://xxx.supabase.co`) |
+| `VITE_SUPABASE_URL` | URL proyek Supabase (`https://xxx.supabase.co`) — **juga dipakai untuk memanggil Edge Functions** (`https://xxx.supabase.co/functions/*`) |
 | `VITE_SUPABASE_ANON_KEY` | Anon key Supabase |
-| `VITE_API_BASE` | Kosong (default: same-origin, memakai `/functions/*`) |
 
 **Edge Functions (Supabase Secrets — set di dashboard Supabase → Functions → Configuration):**
 
@@ -83,6 +82,34 @@ ukm-media-portal/
 ---
 
 ## 3. Setup Checklist
+
+> **📖 Panduan deploy langkah-demi-langkah yang lengkap** (Cloudflare Pages, Supabase,
+> Google OAuth, custom domain, verifikasi, troubleshooting) ada di **[DEPLOY.md](DEPLOY.md)**.
+> Baca DEPLOY.md secara berurutan dari bagian A sampai H — semua langkah detail ada di sana.
+
+Ringkasan cepat:
+
+**A. Google Cloud Console — OAuth & Drive**
+1. Aktifkan **Google Drive API**.
+2. Buat **OAuth Consent Screen** (External) → **Publish** (Published agar refresh token
+   tidak kedaluwarsa setiap 7 hari).
+3. Buat **OAuth Client ID** (Web application) dengan redirect URI
+   `https://<domain-pages>/functions/google-oauth/callback`.
+4. Catat Client ID / Secret.
+
+**B. Supabase**
+1. Jalankan `supabase/migrations/001_init.sql` via **SQL Editor**.
+2. Deploy 5 Edge Functions: `google-oauth`, `upload-session`, `upload-complete`,
+   `admin-media`, `admin-settings`.
+3. Set 6 secrets: `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `ALLOWED_ORIGIN`,
+   `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI`.
+4. Buat akun admin.
+
+**C. Cloudflare Pages**
+1. Push ke Git → **Connect to Git** (jangan direct upload — tidak jalankan build).
+2. Build command: `npm run build` · Output: `dist`.
+3. Env: `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`.
+4. Custom domain opsional — lihat **DEPLOY.md bagian F**.
 
 ### A. Google Cloud Console — OAuth & Drive
 

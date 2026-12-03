@@ -1,5 +1,6 @@
 import { Routes, Route, Navigate } from 'react-router-dom'
 import { ToastProvider } from './components/Toast'
+import { ErrorBoundary } from './components/ErrorBoundary'
 import Home from './pages/Home'
 import AdminLogin from './pages/AdminLogin'
 import AdminMedia from './pages/admin/AdminMedia'
@@ -9,6 +10,7 @@ import { AdminLayout } from './components/AdminLayout'
 
 export default function App() {
   return (
+    <ErrorBoundary>
     <ToastProvider>
       <Routes>
         <Route path="/" element={<Home />} />
@@ -40,5 +42,6 @@ export default function App() {
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </ToastProvider>
+    </ErrorBoundary>
   )
 }

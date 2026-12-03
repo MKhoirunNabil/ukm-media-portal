@@ -43,21 +43,37 @@ export default function Home() {
   const findCollectionSlug = (slug: string): string =>
     collections.find((c) => c.slug === slug)?.id ?? ''
 
-  // Load public config + collections.
+  // Load public config + collections. Dipisah agar satu yang gagal
+  // tidak membuat halaman kolaps — halaman tetap menampilkan form
+  // (upload tetap di-gate server-side di Edge Function).
   useEffect(() => {
     let cancelled = false
-    Promise.all([fetchPublicSettings(), fetchActiveCollections()])
-      .then(([settings, cols]) => {
+
+    fetchPublicSettings()
+      .then((settings) => {
         if (cancelled) return
         setUploadEnabled(settings.upload_enabled)
         setAllowedExt(settings.allowed_extensions)
         setMaxSizeMb(settings.max_file_size_mb)
+      })
+      .catch((err: unknown) => {
+        if (cancelled) return
+        // Jangan biarkan halaman stuck di "Memuat…" — tampilkan form
+        // dengan default; upload tetap di-kontrol server.
+        setUploadEnabled(true)
+        toast.show('error', err instanceof Error ? err.message : 'Gagal memuat konfigurasi upload.')
+      })
+
+    fetchActiveCollections()
+      .then((cols) => {
+        if (cancelled) return
         setCollections(cols)
       })
       .catch((err: unknown) => {
         if (cancelled) return
-        toast.show('error', err instanceof Error ? err.message : 'Gagal memuat konfigurasi upload.')
+        toast.show('error', err instanceof Error ? err.message : 'Gagal memuat sesi acara.')
       })
+
     return () => {
       cancelled = true
     }

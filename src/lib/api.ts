@@ -12,8 +12,23 @@ import type {
   UploadReceipt,
 } from './types'
 
+/**
+ * Base URL untuk memanggil Supabase Edge Functions.
+ *
+ * PENTING: Edge Functions harus dipanggil ke **Supabase origin**
+ * (`https://xxx.supabase.co/functions/...`), bukan ke origin Cloudflare Pages.
+ * Jika dipanggil ke origin Pages, request akan ditangkap oleh `_redirects`
+ * (`/* /index.html 200`) dan kembalikan HTML — bukan JSON fungsi.
+ */
 function apiBase(): string {
-  return import.meta.env.VITE_API_BASE ?? ''
+  const base = (import.meta.env.VITE_SUPABASE_URL ?? '').trim().replace(/\/+$/, '')
+  if (!base) {
+    throw new ApiError(
+      'VITE_SUPABASE_URL belum dikonfigurasi. Tambahkan variabel lingkungan di Cloudflare Pages.',
+      500,
+    )
+  }
+  return base
 }
 
 export class ApiError extends Error {
@@ -62,6 +77,15 @@ async function callFunction<T>(
         ? String((data as { error: unknown }).error)
         : `Permintaan gagal (status ${res.status})`)
     throw new ApiError(message, res.status)
+  }
+  // Respons kosong/null berarti fungsi tidak deployed dengan benar
+  // (mis. Pages mengembalikan index.html). Jangan kembalikan null —
+  // itu menyebabkan crash "Cannot read properties of null".
+  if (data === null) {
+    throw new ApiError(
+      'Respons dari fungsi edge kosong. Pastikan fungsi sudah deployed dengan benar di Supabase.',
+      502,
+    )
   }
   return data as T
 }

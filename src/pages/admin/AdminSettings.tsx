@@ -61,8 +61,11 @@ export default function AdminSettings() {
   const handleConnect = async () => {
     setConnecting(true)
     try {
-      const { url } = await getOAuthConnectUrl()
-      window.location.href = url
+      const result = await getOAuthConnectUrl()
+      if (!result?.url) {
+        throw new Error('Google Drive tidak merespons. Pastikan fungsi google-oauth sudah deployed.')
+      }
+      window.location.href = result.url
     } catch (err) {
       toast.show('error', err instanceof Error ? err.message : 'Gagal memulai koneksi Drive.')
       setConnecting(false)
@@ -100,7 +103,7 @@ export default function AdminSettings() {
         max_file_size_mb: maxFileSizeMb,
         allowed_extensions: allowedExtensions,
       })
-      applySettings({ ...settings!, ...updated } as AdminSettingsType)
+      applySettings({ ...(settings ?? {}), ...updated } as AdminSettingsType)
       toast.show('success', 'Pengaturan disimpan.')
     } catch (err) {
       toast.show('error', err instanceof Error ? err.message : 'Gagal menyimpan pengaturan.')

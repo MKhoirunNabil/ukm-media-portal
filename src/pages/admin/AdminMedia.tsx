@@ -140,8 +140,8 @@ export default function AdminMedia() {
     getAdminSettings()
       .then((s) => {
         if (cancelled) return
-        setRootFolderId(s.drive_root_folder_id)
-        if (s.drive_root_folder_id) setFolderId(s.drive_root_folder_id)
+        setRootFolderId(s?.drive_root_folder_id ?? '')
+        if (s?.drive_root_folder_id) setFolderId(s.drive_root_folder_id)
         else setLoading(false)
       })
       .catch((err: unknown) => {
