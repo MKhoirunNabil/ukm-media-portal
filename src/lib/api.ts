@@ -5,6 +5,7 @@
  */
 
 import { supabase } from './supabase'
+import { getAuthToken } from './authToken'
 import type {
   AdminSettings,
   ListMediaResponse,
@@ -47,6 +48,10 @@ async function callFunction<T>(
 ): Promise<T> {
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
+    // Supabase Edge Functions gateway WAJIB menerima header `apikey`
+    // (anon key) pada setiap request ke /functions/*. Tanpa ini,
+    // gateway menolak dengan 401 "No API key found in request".
+    apikey: import.meta.env.VITE_SUPABASE_ANON_KEY ?? '',
     ...(init.headers as Record<string, string> | undefined),
   }
   if (withAuth) {
@@ -197,12 +202,27 @@ export function getAdminMediaList(params: {
   )
 }
 
+/**
+ * Media URLs untuk <video src> / <img src>. Tag media tidak bisa
+ * mengirim header Authorization, jadi apikey dan token disampaikan
+ * sebagai query param (Supabase gateway menerima `apikey` via url param;
+ * fungsi admin-media menerima token via `?token=` untuk stream/thumb).
+ */
+function mediaUrl(path: string): string {
+  const params = new URLSearchParams({
+    apikey: import.meta.env.VITE_SUPABASE_ANON_KEY ?? '',
+  })
+  const token = getAuthToken()
+  if (token) params.set('token', token)
+  return `${apiBase()}/functions/admin-media${path}?${params.toString()}`
+}
+
 export function adminStreamUrl(fileId: string): string {
-  return `${apiBase()}/functions/admin-media/stream/${encodeURIComponent(fileId)}`
+  return mediaUrl(`/stream/${encodeURIComponent(fileId)}`)
 }
 
 export function adminThumbUrl(fileId: string): string {
-  return `${apiBase()}/functions/admin-media/thumb/${encodeURIComponent(fileId)}`
+  return mediaUrl(`/thumb/${encodeURIComponent(fileId)}`)
 }
 
 export async function createFolder(name: string, slug?: string, collectionId?: string) {

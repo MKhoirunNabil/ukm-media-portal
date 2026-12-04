@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { NavLink, useNavigate } from 'react-router-dom'
 import { LayoutGrid, FolderKanban, Settings, LogOut, Upload } from 'lucide-react'
 import { supabase } from '../lib/supabase'
+import { setAuthToken } from '../lib/authToken'
 import { Spinner } from './Toast'
 
 interface AdminLayoutProps {
@@ -22,6 +23,7 @@ export function AdminLayout({ children }: AdminLayoutProps) {
     let cancelled = false
     supabase.auth.getSession().then(({ data }) => {
       if (cancelled) return
+      setAuthToken(data.session?.access_token ?? null)
       if (!data.session) {
         navigate('/admin/login', { replace: true })
       } else {
@@ -29,6 +31,7 @@ export function AdminLayout({ children }: AdminLayoutProps) {
       }
     })
     const { data: authListener } = supabase.auth.onAuthStateChange((_event, session) => {
+      setAuthToken(session?.access_token ?? null)
       if (!session) navigate('/admin/login', { replace: true })
     })
     return () => {

@@ -206,7 +206,10 @@ export default function AdminMedia() {
       const { data } = await supabase.auth.getSession()
       const token = data.session?.access_token
       const res = await fetch(adminStreamUrl(item.id), {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        headers: {
+          apikey: import.meta.env.VITE_SUPABASE_ANON_KEY ?? '',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
       })
       if (!res.ok) {
         toast.show('error', 'Gagal mendownload file.')

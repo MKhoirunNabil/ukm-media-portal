@@ -35,12 +35,18 @@ Deno.serve(async (req: Request) => {
     if (req.method === 'OPTIONS') return corsOptions();
 
     // ---- Auth: Supabase JWT required on every request ---------------------
-    const userId = await verifySupabaseJwt(req.headers.get('Authorization'));
+    // Untuk media (stream/thumb) yang dipanggil via <video src> / <img src>,
+    // browser tidak bisa mengirim header Authorization — token diterima
+    // melalui query param `token` sebagai alternatif.
+    const { pathname, searchParams } = new URL(req.url);
+    const authHeader =
+      req.headers.get('Authorization') ??
+      (searchParams.get('token') ? `Bearer ${searchParams.get('token')}` : null);
+    const userId = await verifySupabaseJwt(authHeader);
     if (!userId) {
       return errorResponse('Sesi admin tidak valid. Silakan masuk kembali.', 401);
     }
 
-    const { pathname, searchParams } = new URL(req.url);
     const settings = await getSettings();
 
     if (!settings.drive_root_folder_id) {
