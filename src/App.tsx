@@ -7,6 +7,7 @@ import AdminLogin from './pages/AdminLogin'
 import AdminMedia from './pages/admin/AdminMedia'
 import AdminCollections from './pages/admin/AdminCollections'
 import AdminSettings from './pages/admin/AdminSettings'
+import AdminDriveCallback from './pages/admin/AdminDriveCallback'
 import { AdminLayout } from './components/AdminLayout'
 
 export default function App() {
@@ -37,6 +38,22 @@ export default function App() {
           element={
             <AdminLayout>
               <AdminSettings />
+            </AdminLayout>
+          }
+        />
+        <Route
+          path="/admin/settings/drive/callback"
+          element={
+            <AdminLayout>
+              <AdminDriveCallback />
+            </AdminLayout>
+          }
+        />
+        <Route
+          path="/functions/google-oauth/callback"
+          element={
+            <AdminLayout>
+              <AdminDriveCallback />
             </AdminLayout>
           }
         />

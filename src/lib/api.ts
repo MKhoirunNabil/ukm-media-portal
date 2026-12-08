@@ -222,11 +222,14 @@ export async function getOAuthConnectUrl(): Promise<{ url: string }> {
   return callFunction<{ url: string }>('google-oauth', '/connect', {}, true)
 }
 
-export async function getOAuthCallback() {
+export async function completeOAuthCallback(code: string) {
   return callFunction<{ connected: boolean; expires_at?: string; has_root_folder: boolean }>(
     'google-oauth',
     '/callback',
-    {},
+    {
+      method: 'POST',
+      body: JSON.stringify({ code }),
+    },
     true,
   )
 }

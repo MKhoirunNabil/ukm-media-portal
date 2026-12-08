@@ -9,6 +9,7 @@ tsconfig.tsbuildinfo
 .env
 .env.local
 .env.*.local
+.env.example
 
 # Editor / OS
 .DS_Store
