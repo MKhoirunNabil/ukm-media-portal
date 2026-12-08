@@ -11,24 +11,27 @@ import {
   corsOptions,
   errorResponse,
   fileExtension,
+  getRequestOrigin,
   getSupabaseAdmin,
   getSettings,
   getValidAccessToken,
   json,
 } from '../shared/lib.ts';
 
-Deno.serve(async (req: Request) => {
+Deno.serve({ port: Number(Deno.env.get('PORT') ?? 8000) }, async (req: Request) => {
   try {
-    if (req.method === 'OPTIONS') return corsOptions();
+    if (req.method === 'OPTIONS') return corsOptions(req);
     if (req.method !== 'POST') {
-      return errorResponse('Metode tidak didukung. Gunakan POST.', 405);
+      return errorResponse(req, 'Metode tidak didukung. Gunakan POST.', 405);
     }
 
-    const envOrigin = Deno.env.get('ALLOWED_ORIGIN') ?? '*';
+    // Origin request asli (yang diizinkan) — dikirim ke Google agar
+    // izin CORS Drive terikat pada domain yang benar (prod atau localhost).
+    const envOrigin = getRequestOrigin(req);
 
     const body = await req.json().catch(() => null);
     if (!body) {
-      return errorResponse('Isi permintaan tidak valid.', 400);
+      return errorResponse(req, 'Isi permintaan tidak valid.', 400);
     }
 
     const { code, collection_id, filename, mime_type, file_size } = body as {
@@ -39,23 +42,23 @@ Deno.serve(async (req: Request) => {
       file_size?: number;
     };
 
-    if (!code) return errorResponse('Kode akses upload diperlukan.', 400);
-    if (!collection_id) return errorResponse('Pilih sesi acara terlebih dahulu.', 400);
+    if (!code) return errorResponse(req, 'Kode akses upload diperlukan.', 400);
+    if (!collection_id) return errorResponse(req, 'Pilih sesi acara terlebih dahulu.', 400);
     if (!filename || file_size === undefined) {
-      return errorResponse('Informasi file tidak lengkap.', 400);
+      return errorResponse(req, 'Informasi file tidak lengkap.', 400);
     }
 
     const settings = await getSettings();
 
     // Global kill-switch.
     if (settings.upload_enabled !== 'true') {
-      return errorResponse('Upload saat ini ditutup oleh panitia.', 403);
+      return errorResponse(req, 'Upload saat ini ditutup oleh panitia.', 403);
     }
 
     // Access code.
     const expectedCode = (settings.upload_code || '').trim();
     if (!expectedCode || code.trim() !== expectedCode) {
-      return errorResponse('Kode akses upload tidak valid.', 422);
+      return errorResponse(req, 'Kode akses upload tidak valid.', 422);
     }
 
     // Extension whitelist.
@@ -65,7 +68,7 @@ Deno.serve(async (req: Request) => {
       .map((e) => e.trim().toLowerCase())
       .filter(Boolean);
     if (!allowed.includes(ext)) {
-      return errorResponse(
+      return errorResponse(req, 
         `Jenis file tidak diizinkan. Hanya diperbolehkan: ${allowed.join(', ')}.`,
         422,
       );
@@ -74,10 +77,10 @@ Deno.serve(async (req: Request) => {
     // Size limit.
     const maxBytes = Number(settings.max_file_size_mb) * 1024 * 1024;
     if (!Number.isFinite(file_size) || file_size <= 0) {
-      return errorResponse('Ukuran file tidak valid.', 422);
+      return errorResponse(req, 'Ukuran file tidak valid.', 422);
     }
     if (file_size > maxBytes) {
-      return errorResponse(
+      return errorResponse(req, 
         `Ukuran file melebihi batas maksimal ${settings.max_file_size_mb} MB.`,
         422,
       );
@@ -99,10 +102,10 @@ Deno.serve(async (req: Request) => {
       is_active: boolean;
     } | null;
     if (!collection || !collection.is_active) {
-      return errorResponse('Sesi acara tidak ditemukan atau sudah tidak aktif.', 422);
+      return errorResponse(req, 'Sesi acara tidak ditemukan atau sudah tidak aktif.', 422);
     }
     if (!collection.drive_folder_id) {
-      return errorResponse('Folder Drive untuk sesi ini belum dibuat.', 422);
+      return errorResponse(req, 'Folder Drive untuk sesi ini belum dibuat.', 422);
     }
 
     // MIME: derive from extension when the client didn't provide one.
@@ -132,12 +135,12 @@ Deno.serve(async (req: Request) => {
 
     if (!sessionRes.ok) {
       const detail = await sessionRes.text();
-      return errorResponse(`Gagal membuat sesi upload di Drive: ${detail}`, 502);
+      return errorResponse(req, `Gagal membuat sesi upload di Drive: ${detail}`, 502);
     }
 
     const driveSessionUrl = sessionRes.headers.get('Location');
     if (!driveSessionUrl) {
-      return errorResponse('Google Drive tidak mengembalikan tautan upload.', 502);
+      return errorResponse(req, 'Google Drive tidak mengembalikan tautan upload.', 502);
     }
 
     // Persist session tracking row.
@@ -157,14 +160,14 @@ Deno.serve(async (req: Request) => {
       console.error('Gagal mencatat sesi upload:', insertErr.message);
     }
 
-    return json({
+    return json(req, {
       session_identifier: sessionIdentifier,
       upload_url: driveSessionUrl,
       chunk_size: 8388608,
     });
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Terjadi kesalahan.';
-    return errorResponse(message, 500);
+    return errorResponse(req, message, 500);
   }
 });
 

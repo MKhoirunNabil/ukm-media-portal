@@ -46,32 +46,56 @@ export function getEnv(): EdgeEnv {
 // CORS
 // ---------------------------------------------------------------------------
 
-export const CORS_HEADERS: HeadersInit = {
-  'Access-Control-Allow-Origin': getAllowedOrigin(),
-  'Access-Control-Allow-Methods': 'GET, POST, PATCH, PUT, DELETE, OPTIONS',
-  'Access-Control-Allow-Headers':
-    'Content-Type, Authorization, Range, X-Requested-With',
-  'Access-Control-Max-Age': '86400',
-};
-
-export function getAllowedOrigin(): string {
-  const origin = Deno.env.get('ALLOWED_ORIGIN') ?? '*';
-  return origin;
+/**
+ * ALLOWED_ORIGIN mendukung daftar origin dipisah koma, mis:
+ *   https://media.ukmpk.web.id,http://localhost:5173
+ * Origin yang meminta akan dicek; jika cocok, header Access-Control-Allow-Origin
+ * dikembalikan sebagai origin tersebut (bukan nilai pertama).
+ */
+export function getAllowedOrigins(): string[] {
+  const raw = Deno.env.get('ALLOWED_ORIGIN') ?? '*';
+  return raw
+    .split(',')
+    .map((o) => o.trim())
+    .filter(Boolean);
 }
 
-export function cors(res: Response): Response {
-  for (const [k, v] of Object.entries(CORS_HEADERS)) {
-    res.headers.set(k, v);
-  }
+export function getAllowedOrigin(): string {
+  return getAllowedOrigins()[0] ?? '*';
+}
+
+function resolveCorsOrigin(req: Request): string {
+  const origins = getAllowedOrigins();
+  if (origins.includes('*')) return '*';
+  const reqOrigin = req.headers.get('Origin');
+  if (reqOrigin && origins.includes(reqOrigin)) return reqOrigin;
+  return origins[0] ?? '*';
+}
+
+/** Origin yang diizinkan dan sesuai dengan request (dipakai untuk redirect). */
+export function getRequestOrigin(req: Request): string {
+  return resolveCorsOrigin(req);
+}
+
+export function cors(req: Request, res: Response): Response {
+  res.headers.set('Access-Control-Allow-Origin', resolveCorsOrigin(req));
+  res.headers.set('Access-Control-Allow-Methods', 'GET, POST, PATCH, PUT, DELETE, OPTIONS');
+  res.headers.set(
+    'Access-Control-Allow-Headers',
+    'Content-Type, Authorization, apikey, Range, X-Requested-With',
+  );
+  res.headers.set('Access-Control-Max-Age', '86400');
   return res;
 }
 
-export function corsOptions(): Response {
-  return cors(new Response('', { status: 204 }));
+export function corsOptions(req: Request): Response {
+  // 204 adalah null body status — body harus null, bukan string kosong.
+  return cors(req, new Response(null, { status: 204 }));
 }
 
-export function redirect(location: string): Response {
+export function redirect(req: Request, location: string): Response {
   return cors(
+    req,
     new Response(null, {
       status: 303,
       headers: { Location: location },
@@ -83,8 +107,14 @@ export function redirect(location: string): Response {
 // JSON responses
 // ---------------------------------------------------------------------------
 
-export function json(data: unknown, status = 200, headers: Record<string, string> = {}): Response {
+export function json(
+  req: Request,
+  data: unknown,
+  status = 200,
+  headers: Record<string, string> = {},
+): Response {
   return cors(
+    req,
     new Response(JSON.stringify(data), {
       status,
       headers: {
@@ -95,8 +125,8 @@ export function json(data: unknown, status = 200, headers: Record<string, string
   );
 }
 
-export function errorResponse(message: string, status: number): Response {
-  return json({ error: message }, status);
+export function errorResponse(req: Request, message: string, status: number): Response {
+  return json(req, { error: message }, status);
 }
 
 // ---------------------------------------------------------------------------

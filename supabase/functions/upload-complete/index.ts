@@ -18,22 +18,22 @@ import {
   json,
 } from '../shared/lib.ts';
 
-Deno.serve(async (req: Request) => {
+Deno.serve({ port: Number(Deno.env.get('PORT') ?? 8000) }, async (req: Request) => {
   try {
-    if (req.method === 'OPTIONS') return corsOptions();
+    if (req.method === 'OPTIONS') return corsOptions(req);
     if (req.method !== 'POST') {
-      return errorResponse('Metode tidak didukung. Gunakan POST.', 405);
+      return errorResponse(req, 'Metode tidak didukung. Gunakan POST.', 405);
     }
 
     const body = await req.json().catch(() => null);
     if (!body) {
-      return errorResponse('Isi permintaan tidak valid.', 400);
+      return errorResponse(req, 'Isi permintaan tidak valid.', 400);
     }
 
     const sessionIdentifier: string | undefined = body.session_identifier;
     const driveFileId: string | undefined = body.drive_file_id;
     if (!sessionIdentifier) {
-      return errorResponse('session_identifier diperlukan.', 400);
+      return errorResponse(req, 'session_identifier diperlukan.', 400);
     }
 
     const supabase = await getSupabaseAdmin();
@@ -45,7 +45,7 @@ Deno.serve(async (req: Request) => {
     if (selErr) throw new Error(`Gagal memuat sesi upload: ${selErr.message}`);
     const session = sessionRow as Record<string, unknown> | null;
     if (!session) {
-      return errorResponse('Sesi upload tidak ditemukan atau telah selesai.', 404);
+      return errorResponse(req, 'Sesi upload tidak ditemukan atau telah selesai.', 404);
     }
     if (session.status === 'completed') {
       const { data: existing } = await supabase
@@ -54,7 +54,7 @@ Deno.serve(async (req: Request) => {
         .eq('drive_file_id', driveFileId as string)
         .maybeSingle();
       if (existing) {
-        return json({ status: 'completed', receipt: existing }, 200);
+        return json(req, { status: 'completed', receipt: existing }, 200);
       }
     }
 
@@ -65,7 +65,7 @@ Deno.serve(async (req: Request) => {
     // --- Probe the resumable session when the final response was lost --------
     if (!fileId) {
       if (!driveSessionUrl || !fileSize) {
-        return errorResponse('Sesi upload tidak lengkap; tidak dapat memverifikasi.', 422);
+        return errorResponse(req, 'Sesi upload tidak lengkap; tidak dapat memverifikasi.', 422);
       }
       const token = await getValidAccessToken();
       const probeRes = await fetch(driveSessionUrl, {
@@ -87,11 +87,11 @@ Deno.serve(async (req: Request) => {
           .from('upload_sessions')
           .update({ bytes_received: received, status: 'uploading' })
           .eq('id', session.id);
-        return json({ status: 'processing', bytes_received: received }, 202);
+        return json(req, { status: 'processing', bytes_received: received }, 202);
       }
 
       if (probeRes.status !== 200 && probeRes.status !== 201) {
-        return errorResponse(
+        return errorResponse(req, 
           `Google Drive melaporkan sesi upload belum selesai (status ${probeRes.status}).`,
           409,
         );
@@ -100,7 +100,7 @@ Deno.serve(async (req: Request) => {
       const meta = (await probeRes.json()) as { id?: string };
       fileId = meta.id;
       if (!fileId) {
-        return errorResponse('Google Drive tidak mengembalikan ID file.', 502);
+        return errorResponse(req, 'Google Drive tidak mengembalikan ID file.', 502);
       }
     }
 
@@ -112,7 +112,7 @@ Deno.serve(async (req: Request) => {
     );
     if (!verifyRes.ok) {
       const detail = await verifyRes.text();
-      return errorResponse(`Gagal memverifikasi file di Drive: ${detail}`, 502);
+      return errorResponse(req, `Gagal memverifikasi file di Drive: ${detail}`, 502);
     }
     const file = (await verifyRes.json()) as {
       id: string;
@@ -141,7 +141,7 @@ Deno.serve(async (req: Request) => {
       .eq('id', session.id);
     if (sessErr) throw new Error(`Gagal menyelesaikan sesi upload: ${sessErr.message}`);
 
-    return json({
+    return json(req, {
       status: 'completed',
       receipt: {
         drive_file_id: file.id,
@@ -153,6 +153,6 @@ Deno.serve(async (req: Request) => {
     });
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Terjadi kesalahan.';
-    return errorResponse(message, 500);
+    return errorResponse(req, message, 500);
   }
 });

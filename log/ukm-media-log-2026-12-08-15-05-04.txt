@@ -1,0 +1,143 @@
+UKM Event Media Portal — Log Debug
+Dibuat: 2026-12-08T15:05:04.315Z
+================================================================
+[2026-12-08T15:04:28.079Z] ERROR [api] ✗ GET google-oauth/connect gagal jaringan
+      -> 123ms · Failed to fetch · https://zjgqxdndhxekbfdgpbvt.supabase.co/functions/google-oauth/connect
+[2026-12-08T15:04:27.956Z] INFO  [api] → GET google-oauth/connect
+      -> https://zjgqxdndhxekbfdgpbvt.supabase.co/functions/google-oauth/connect
+[2026-12-08T15:04:25.861Z] ERROR [api] ✗ GET google-oauth/connect gagal jaringan
+      -> 161ms · Failed to fetch · https://zjgqxdndhxekbfdgpbvt.supabase.co/functions/google-oauth/connect
+[2026-12-08T15:04:25.700Z] INFO  [api] → GET google-oauth/connect
+      -> https://zjgqxdndhxekbfdgpbvt.supabase.co/functions/google-oauth/connect
+[2026-12-08T15:04:24.519Z] ERROR [api] ✗ GET admin-settings/ gagal jaringan
+      -> 385ms · Failed to fetch · https://zjgqxdndhxekbfdgpbvt.supabase.co/functions/admin-settings/
+[2026-12-08T15:04:24.274Z] ERROR [api] ✗ GET admin-settings/ gagal jaringan
+      -> 140ms · Failed to fetch · https://zjgqxdndhxekbfdgpbvt.supabase.co/functions/admin-settings/
+[2026-12-08T15:04:24.135Z] INFO  [api] → GET admin-settings/
+      -> https://zjgqxdndhxekbfdgpbvt.supabase.co/functions/admin-settings/
+[2026-12-08T15:04:24.135Z] INFO  [api] → GET admin-settings/
+      -> https://zjgqxdndhxekbfdgpbvt.supabase.co/functions/admin-settings/
+[2026-12-08T15:04:22.656Z] ERROR [api] ✗ GET admin-settings/ gagal jaringan
+      -> 124ms · Failed to fetch · https://zjgqxdndhxekbfdgpbvt.supabase.co/functions/admin-settings/
+[2026-12-08T15:04:22.533Z] INFO  [api] → GET admin-settings/
+      -> https://zjgqxdndhxekbfdgpbvt.supabase.co/functions/admin-settings/
+[2026-12-08T15:04:22.528Z] ERROR [api] ✗ GET admin-settings/ gagal jaringan
+      -> 122ms · Failed to fetch · https://zjgqxdndhxekbfdgpbvt.supabase.co/functions/admin-settings/
+[2026-12-08T15:04:22.406Z] INFO  [api] → GET admin-settings/
+      -> https://zjgqxdndhxekbfdgpbvt.supabase.co/functions/admin-settings/
+[2026-12-08T15:04:22.402Z] ERROR [api] ✗ GET admin-settings/ gagal jaringan
+      -> 151ms · Failed to fetch · https://zjgqxdndhxekbfdgpbvt.supabase.co/functions/admin-settings/
+[2026-12-08T15:04:22.251Z] INFO  [api] → GET admin-settings/
+      -> https://zjgqxdndhxekbfdgpbvt.supabase.co/functions/admin-settings/
+[2026-12-08T15:04:22.247Z] ERROR [api] ✗ GET admin-settings/ gagal jaringan
+      -> 119ms · Failed to fetch · https://zjgqxdndhxekbfdgpbvt.supabase.co/functions/admin-settings/
+[2026-12-08T15:04:22.128Z] INFO  [api] → GET admin-settings/
+      -> https://zjgqxdndhxekbfdgpbvt.supabase.co/functions/admin-settings/
+[2026-12-08T15:04:22.124Z] ERROR [api] ✗ GET admin-settings/ gagal jaringan
+      -> 115ms · Failed to fetch · https://zjgqxdndhxekbfdgpbvt.supabase.co/functions/admin-settings/
+[2026-12-08T15:04:22.009Z] INFO  [api] → GET admin-settings/
+      -> https://zjgqxdndhxekbfdgpbvt.supabase.co/functions/admin-settings/
+[2026-12-08T15:04:22.005Z] ERROR [api] ✗ GET admin-settings/ gagal jaringan
+      -> 147ms · Failed to fetch · https://zjgqxdndhxekbfdgpbvt.supabase.co/functions/admin-settings/
+[2026-12-08T15:04:21.858Z] INFO  [api] → GET admin-settings/
+      -> https://zjgqxdndhxekbfdgpbvt.supabase.co/functions/admin-settings/
+[2026-12-08T15:04:21.854Z] ERROR [api] ✗ GET admin-settings/ gagal jaringan
+      -> 140ms · Failed to fetch · https://zjgqxdndhxekbfdgpbvt.supabase.co/functions/admin-settings/
+[2026-12-08T15:04:21.714Z] INFO  [api] → GET admin-settings/
+      -> https://zjgqxdndhxekbfdgpbvt.supabase.co/functions/admin-settings/
+[2026-12-08T15:04:21.710Z] ERROR [api] ✗ GET admin-settings/ gagal jaringan
+      -> 115ms · Failed to fetch · https://zjgqxdndhxekbfdgpbvt.supabase.co/functions/admin-settings/
+[2026-12-08T15:04:21.595Z] INFO  [api] → GET admin-settings/
+      -> https://zjgqxdndhxekbfdgpbvt.supabase.co/functions/admin-settings/
+[2026-12-08T15:04:21.591Z] ERROR [api] ✗ GET admin-settings/ gagal jaringan
+      -> 115ms · Failed to fetch · https://zjgqxdndhxekbfdgpbvt.supabase.co/functions/admin-settings/
+[2026-12-08T15:04:21.476Z] INFO  [api] → GET admin-settings/
+      -> https://zjgqxdndhxekbfdgpbvt.supabase.co/functions/admin-settings/
+[2026-12-08T15:04:21.473Z] ERROR [api] ✗ GET admin-settings/ gagal jaringan
+      -> 124ms · Failed to fetch · https://zjgqxdndhxekbfdgpbvt.supabase.co/functions/admin-settings/
+[2026-12-08T15:04:21.349Z] INFO  [api] → GET admin-settings/
+      -> https://zjgqxdndhxekbfdgpbvt.supabase.co/functions/admin-settings/
+[2026-12-08T15:04:21.346Z] ERROR [api] ✗ GET admin-settings/ gagal jaringan
+      -> 133ms · Failed to fetch · https://zjgqxdndhxekbfdgpbvt.supabase.co/functions/admin-settings/
+[2026-12-08T15:04:21.213Z] INFO  [api] → GET admin-settings/
+      -> https://zjgqxdndhxekbfdgpbvt.supabase.co/functions/admin-settings/
+[2026-12-08T15:04:21.209Z] ERROR [api] ✗ GET admin-settings/ gagal jaringan
+      -> 124ms · Failed to fetch · https://zjgqxdndhxekbfdgpbvt.supabase.co/functions/admin-settings/
+[2026-12-08T15:04:21.086Z] INFO  [api] → GET admin-settings/
+      -> https://zjgqxdndhxekbfdgpbvt.supabase.co/functions/admin-settings/
+[2026-12-08T15:04:21.083Z] ERROR [api] ✗ GET admin-settings/ gagal jaringan
+      -> 126ms · Failed to fetch · https://zjgqxdndhxekbfdgpbvt.supabase.co/functions/admin-settings/
+[2026-12-08T15:04:20.956Z] INFO  [api] → GET admin-settings/
+      -> https://zjgqxdndhxekbfdgpbvt.supabase.co/functions/admin-settings/
+[2026-12-08T15:04:20.953Z] ERROR [api] ✗ GET admin-settings/ gagal jaringan
+      -> 123ms · Failed to fetch · https://zjgqxdndhxekbfdgpbvt.supabase.co/functions/admin-settings/
+[2026-12-08T15:04:20.830Z] INFO  [api] → GET admin-settings/
+      -> https://zjgqxdndhxekbfdgpbvt.supabase.co/functions/admin-settings/
+[2026-12-08T15:04:20.827Z] ERROR [api] ✗ GET admin-settings/ gagal jaringan
+      -> 123ms · Failed to fetch · https://zjgqxdndhxekbfdgpbvt.supabase.co/functions/admin-settings/
+[2026-12-08T15:04:20.704Z] INFO  [api] → GET admin-settings/
+      -> https://zjgqxdndhxekbfdgpbvt.supabase.co/functions/admin-settings/
+[2026-12-08T15:04:20.701Z] ERROR [api] ✗ GET admin-settings/ gagal jaringan
+      -> 135ms · Failed to fetch · https://zjgqxdndhxekbfdgpbvt.supabase.co/functions/admin-settings/
+[2026-12-08T15:04:20.566Z] INFO  [api] → GET admin-settings/
+      -> https://zjgqxdndhxekbfdgpbvt.supabase.co/functions/admin-settings/
+[2026-12-08T15:04:20.563Z] ERROR [api] ✗ GET admin-settings/ gagal jaringan
+      -> 135ms · Failed to fetch · https://zjgqxdndhxekbfdgpbvt.supabase.co/functions/admin-settings/
+[2026-12-08T15:04:20.428Z] INFO  [api] → GET admin-settings/
+      -> https://zjgqxdndhxekbfdgpbvt.supabase.co/functions/admin-settings/
+[2026-12-08T15:04:20.425Z] ERROR [api] ✗ GET admin-settings/ gagal jaringan
+      -> 119ms · Failed to fetch · https://zjgqxdndhxekbfdgpbvt.supabase.co/functions/admin-settings/
+[2026-12-08T15:04:20.307Z] INFO  [api] → GET admin-settings/
+      -> https://zjgqxdndhxekbfdgpbvt.supabase.co/functions/admin-settings/
+[2026-12-08T15:04:20.304Z] ERROR [api] ✗ GET admin-settings/ gagal jaringan
+      -> 122ms · Failed to fetch · https://zjgqxdndhxekbfdgpbvt.supabase.co/functions/admin-settings/
+[2026-12-08T15:04:20.182Z] INFO  [api] → GET admin-settings/
+      -> https://zjgqxdndhxekbfdgpbvt.supabase.co/functions/admin-settings/
+[2026-12-08T15:04:20.179Z] ERROR [api] ✗ GET admin-settings/ gagal jaringan
+      -> 120ms · Failed to fetch · https://zjgqxdndhxekbfdgpbvt.supabase.co/functions/admin-settings/
+[2026-12-08T15:04:20.060Z] INFO  [api] → GET admin-settings/
+      -> https://zjgqxdndhxekbfdgpbvt.supabase.co/functions/admin-settings/
+[2026-12-08T15:04:20.057Z] ERROR [api] ✗ GET admin-settings/ gagal jaringan
+      -> 132ms · Failed to fetch · https://zjgqxdndhxekbfdgpbvt.supabase.co/functions/admin-settings/
+[2026-12-08T15:04:19.925Z] INFO  [api] → GET admin-settings/
+      -> https://zjgqxdndhxekbfdgpbvt.supabase.co/functions/admin-settings/
+[2026-12-08T15:04:19.922Z] ERROR [api] ✗ GET admin-settings/ gagal jaringan
+      -> 138ms · Failed to fetch · https://zjgqxdndhxekbfdgpbvt.supabase.co/functions/admin-settings/
+[2026-12-08T15:04:19.784Z] INFO  [api] → GET admin-settings/
+      -> https://zjgqxdndhxekbfdgpbvt.supabase.co/functions/admin-settings/
+[2026-12-08T15:04:19.782Z] ERROR [api] ✗ GET admin-settings/ gagal jaringan
+      -> 140ms · Failed to fetch · https://zjgqxdndhxekbfdgpbvt.supabase.co/functions/admin-settings/
+[2026-12-08T15:04:19.641Z] INFO  [api] → GET admin-settings/
+      -> https://zjgqxdndhxekbfdgpbvt.supabase.co/functions/admin-settings/
+[2026-12-08T15:04:19.639Z] ERROR [api] ✗ GET admin-settings/ gagal jaringan
+      -> 118ms · Failed to fetch · https://zjgqxdndhxekbfdgpbvt.supabase.co/functions/admin-settings/
+[2026-12-08T15:04:19.521Z] INFO  [api] → GET admin-settings/
+      -> https://zjgqxdndhxekbfdgpbvt.supabase.co/functions/admin-settings/
+[2026-12-08T15:04:19.518Z] ERROR [api] ✗ GET admin-settings/ gagal jaringan
+      -> 129ms · Failed to fetch · https://zjgqxdndhxekbfdgpbvt.supabase.co/functions/admin-settings/
+[2026-12-08T15:04:19.389Z] INFO  [api] → GET admin-settings/
+      -> https://zjgqxdndhxekbfdgpbvt.supabase.co/functions/admin-settings/
+[2026-12-08T15:04:19.386Z] ERROR [api] ✗ GET admin-settings/ gagal jaringan
+      -> 123ms · Failed to fetch · https://zjgqxdndhxekbfdgpbvt.supabase.co/functions/admin-settings/
+[2026-12-08T15:04:19.263Z] INFO  [api] → GET admin-settings/
+      -> https://zjgqxdndhxekbfdgpbvt.supabase.co/functions/admin-settings/
+[2026-12-08T15:04:19.260Z] ERROR [api] ✗ GET admin-settings/ gagal jaringan
+      -> 134ms · Failed to fetch · https://zjgqxdndhxekbfdgpbvt.supabase.co/functions/admin-settings/
+[2026-12-08T15:04:19.127Z] INFO  [api] → GET admin-settings/
+      -> https://zjgqxdndhxekbfdgpbvt.supabase.co/functions/admin-settings/
+[2026-12-08T15:04:19.124Z] ERROR [api] ✗ GET admin-settings/ gagal jaringan
+      -> 464ms · Failed to fetch · https://zjgqxdndhxekbfdgpbvt.supabase.co/functions/admin-settings/
+[2026-12-08T15:04:18.872Z] ERROR [api] ✗ GET admin-settings/ gagal jaringan
+      -> 213ms · Failed to fetch · https://zjgqxdndhxekbfdgpbvt.supabase.co/functions/admin-settings/
+[2026-12-08T15:04:18.660Z] INFO  [api] → GET admin-settings/
+      -> https://zjgqxdndhxekbfdgpbvt.supabase.co/functions/admin-settings/
+[2026-12-08T15:04:18.659Z] INFO  [api] → GET admin-settings/
+      -> https://zjgqxdndhxekbfdgpbvt.supabase.co/functions/admin-settings/
+[2026-12-08T15:03:55.479Z] INFO  [api] ✓ GET GET collections berhasil
+      -> 1960ms · https://zjgqxdndhxekbfdgpbvt.supabase.co
+[2026-12-08T15:03:55.283Z] INFO  [api] ✓ GET GET collections berhasil
+      -> 1763ms · https://zjgqxdndhxekbfdgpbvt.supabase.co
+[2026-12-08T15:03:55.264Z] INFO  [api] ✓ POST RPC get_public_settings berhasil
+      -> 1743ms · https://zjgqxdndhxekbfdgpbvt.supabase.co
+[2026-12-08T15:03:55.261Z] INFO  [api] ✓ POST RPC get_public_settings berhasil
+      -> 1742ms · https://zjgqxdndhxekbfdgpbvt.supabase.co

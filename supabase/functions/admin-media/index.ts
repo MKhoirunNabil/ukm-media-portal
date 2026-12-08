@@ -19,6 +19,7 @@ import {
   assertWithinRoot,
   corsOptions,
   errorResponse,
+  getRequestOrigin,
   getSettings,
   getSupabaseAdmin,
   getValidAccessToken,
@@ -30,27 +31,31 @@ import {
   type DriveFile,
 } from '../shared/lib.ts';
 
-Deno.serve(async (req: Request) => {
+Deno.serve({ port: Number(Deno.env.get('PORT') ?? 8000) }, async (req: Request) => {
   try {
-    if (req.method === 'OPTIONS') return corsOptions();
+    if (req.method === 'OPTIONS') return corsOptions(req);
 
     // ---- Auth: Supabase JWT required on every request ---------------------
     // Untuk media (stream/thumb) yang dipanggil via <video src> / <img src>,
     // browser tidak bisa mengirim header Authorization — token diterima
     // melalui query param `token` sebagai alternatif.
-    const { pathname, searchParams } = new URL(req.url);
+    const { pathname: rawPathname, searchParams } = new URL(req.url);
+    // Supabase Edge Functions meneruskan prefix `/admin-media` (atau `/functions/v1/admin-media`).
+    const pathname = rawPathname
+      .replace(/^\/functions\/v1\/admin-media/, '')
+      .replace(/^\/admin-media/, '') || '/';
     const authHeader =
       req.headers.get('Authorization') ??
       (searchParams.get('token') ? `Bearer ${searchParams.get('token')}` : null);
     const userId = await verifySupabaseJwt(authHeader);
     if (!userId) {
-      return errorResponse('Sesi admin tidak valid. Silakan masuk kembali.', 401);
+      return errorResponse(req, 'Sesi admin tidak valid. Silakan masuk kembali.', 401);
     }
 
     const settings = await getSettings();
 
     if (!settings.drive_root_folder_id) {
-      return errorResponse('Folder utama belum dikonfigurasi di Pengaturan.', 503);
+      return errorResponse(req, 'Folder utama belum dikonfigurasi di Pengaturan.', 503);
     }
     const rootId = settings.drive_root_folder_id;
 
@@ -68,15 +73,15 @@ Deno.serve(async (req: Request) => {
     // ---- GET /thumb/:fileId ------------------------------------------------
     const thumbMatch = pathname.match(/^\/thumb\/([^/]+)$/);
     if (thumbMatch && req.method === 'GET') {
-      return handleThumb(thumbMatch[1], rootId);
+      return handleThumb(req, thumbMatch[1], rootId);
     }
 
     // ---- POST /folder ------------------------------------------------------
     if (pathname === '/folder' && req.method === 'POST') {
       const body = await req.json().catch(() => null);
       const name = typeof body?.name === 'string' ? body.name.trim() : '';
-      if (!name) return errorResponse('Nama folder diperlukan.', 400);
-      return handleCreateFolder(name, rootId, body);
+      if (!name) return errorResponse(req, 'Nama folder diperlukan.', 400);
+      return handleCreateFolder(req, name, rootId, body);
     }
 
     // ---- PATCH /rename ------------------------------------------------------
@@ -84,9 +89,9 @@ Deno.serve(async (req: Request) => {
       const body = await req.json().catch(() => null);
       const itemId = body?.itemId as string | undefined;
       const newName = typeof body?.newName === 'string' ? body.newName.trim() : '';
-      if (!itemId) return errorResponse('itemId diperlukan.', 400);
-      if (!newName) return errorResponse('Nama baru diperlukan.', 400);
-      return handleRename(itemId, newName, rootId);
+      if (!itemId) return errorResponse(req, 'itemId diperlukan.', 400);
+      if (!newName) return errorResponse(req, 'Nama baru diperlukan.', 400);
+      return handleRename(req, itemId, newName, rootId);
     }
 
     // ---- PATCH /move ---------------------------------------------------------
@@ -94,29 +99,29 @@ Deno.serve(async (req: Request) => {
       const body = await req.json().catch(() => null);
       const itemId = body?.itemId as string | undefined;
       const targetFolderId = body?.targetFolderId as string | undefined;
-      if (!itemId) return errorResponse('itemId diperlukan.', 400);
-      if (!targetFolderId) return errorResponse('targetFolderId diperlukan.', 400);
-      return handleMove(itemId, targetFolderId, rootId);
+      if (!itemId) return errorResponse(req, 'itemId diperlukan.', 400);
+      if (!targetFolderId) return errorResponse(req, 'targetFolderId diperlukan.', 400);
+      return handleMove(req, itemId, targetFolderId, rootId);
     }
 
     // ---- DELETE /item ---------------------------------------------------------
     if (pathname === '/item' && req.method === 'DELETE') {
       const body = await req.json().catch(() => null);
       const itemId = body?.itemId as string | undefined;
-      if (!itemId) return errorResponse('itemId diperlukan.', 400);
+      if (!itemId) return errorResponse(req, 'itemId diperlukan.', 400);
       if (body?.confirm !== 'DELETE') {
-        return errorResponse('Hapus item memerlukan konfirmasi: confirm "DELETE".', 422);
+        return errorResponse(req, 'Hapus item memerlukan konfirmasi: confirm "DELETE".', 422);
       }
-      return handleDelete(itemId, rootId);
+      return handleDelete(req, itemId, rootId);
     }
 
-    return errorResponse('Rute tidak ditemukan.', 404);
+    return errorResponse(req, 'Rute tidak ditemukan.', 404);
   } catch (err) {
     if (err instanceof NotFoundError) {
-      return errorResponse(err.message, 404);
+      return errorResponse(req, err.message, 404);
     }
     const message = err instanceof Error ? err.message : 'Terjadi kesalahan.';
-    return errorResponse(message, 500);
+    return errorResponse(req, message, 500);
   }
 });
 
@@ -128,7 +133,7 @@ type SortKey = 'newest' | 'oldest' | 'name' | 'size';
 type TypeFilter = 'all' | 'videos' | 'images' | 'folders';
 
 async function handleList(
-  _req: Request,
+  req: Request,
   sp: URLSearchParams,
   rootId: string,
 ): Promise<Response> {
@@ -156,7 +161,7 @@ async function handleList(
   });
   if (!res.ok) {
     const detail = await res.text();
-    return errorResponse(`Gagal memuat isi folder: ${detail}`, 502);
+    return errorResponse(req, `Gagal memuat isi folder: ${detail}`, 502);
   }
   const data = await res.json();
 
@@ -166,7 +171,7 @@ async function handleList(
   else if (type === 'images') files = files.filter((f) => isImageMime(f.mimeType));
   else if (type === 'folders') files = files.filter((f) => f.mimeType === 'application/vnd.google-apps.folder');
 
-  return json({
+  return json(req, {
     items: files,
     next_page_token: data.nextPageToken ?? null,
   });
@@ -196,10 +201,10 @@ async function handleStream(req: Request, fileId: string, rootId: string): Promi
   );
 
   if (res.status === 404) {
-    return errorResponse('File tidak ditemukan.', 404);
+    return errorResponse(req, 'File tidak ditemukan.', 404);
   }
   if (!res.ok && res.status !== 206) {
-    return errorResponse(`Gagal streaming file (status ${res.status}).`, 502);
+    return errorResponse(req, `Gagal streaming file (status ${res.status}).`, 502);
   }
 
   const outHeaders: Record<string, string> = {};
@@ -214,12 +219,12 @@ async function handleStream(req: Request, fileId: string, rootId: string): Promi
 
   // Stream body through, preserving status (200/206).
   const body = res.body;
-  if (!body) return errorResponse('Gagal membaca stream file.', 502);
+  if (!body) return errorResponse(req, 'Gagal membaca stream file.', 502);
   return new Response(body, {
     status: res.status,
     headers: {
       ...outHeaders,
-      'Access-Control-Allow-Origin': Deno.env.get('ALLOWED_ORIGIN') ?? '*',
+      'Access-Control-Allow-Origin': getRequestOrigin(req),
       'Access-Control-Expose-Headers': 'Content-Range, Content-Length, Accept-Ranges',
     },
   });
@@ -229,25 +234,25 @@ async function handleStream(req: Request, fileId: string, rootId: string): Promi
 // GET /thumb/:fileId
 // ---------------------------------------------------------------------------
 
-async function handleThumb(fileId: string, rootId: string): Promise<Response> {
+async function handleThumb(req: Request, fileId: string, rootId: string): Promise<Response> {
   const token = await getValidAccessToken();
   const meta = await assertWithinRoot(token, fileId, rootId);
 
   if (!meta.thumbnailLink) {
-    return errorResponse('File ini tidak memiliki thumbnail.', 404);
+    return errorResponse(req, 'File ini tidak memiliki thumbnail.', 404);
   }
   // Normalize the size suffix to s480.
   const thumbUrl = meta.thumbnailLink.replace(/=[^=]*$/, '=s480');
 
   const res = await fetch(thumbUrl, { headers: { Authorization: `Bearer ${token}` } });
   if (!res.ok) {
-    return errorResponse('Gagal memuat thumbnail.', 404);
+    return errorResponse(req, 'Gagal memuat thumbnail.', 404);
   }
   return new Response(res.body, {
     headers: {
       'Content-Type': res.headers.get('Content-Type') || 'image/jpeg',
       'Cache-Control': 'private, no-store',
-      'Access-Control-Allow-Origin': Deno.env.get('ALLOWED_ORIGIN') ?? '*',
+      'Access-Control-Allow-Origin': getRequestOrigin(req),
     },
   });
 }
@@ -256,7 +261,7 @@ async function handleThumb(fileId: string, rootId: string): Promise<Response> {
 // POST /folder
 // ---------------------------------------------------------------------------
 
-async function handleCreateFolder(name: string, rootId: string, body: any): Promise<Response> {
+async function handleCreateFolder(req: Request, name: string, rootId: string, body: any): Promise<Response> {
   const token = await getValidAccessToken();
 
   const res = await fetch('https://www.googleapis.com/drive/v3/files', {
@@ -274,7 +279,7 @@ async function handleCreateFolder(name: string, rootId: string, body: any): Prom
   });
   if (!res.ok) {
     const detail = await res.text();
-    return errorResponse(`Gagal membuat folder di Drive: ${detail}`, 502);
+    return errorResponse(req, `Gagal membuat folder di Drive: ${detail}`, 502);
   }
   const folder = (await res.json()) as DriveFile;
 
@@ -301,7 +306,7 @@ async function handleCreateFolder(name: string, rootId: string, body: any): Prom
     collectionId = ((ins as unknown as { id: string }[])?.[0]?.id) ?? null;
   }
 
-  return json({
+  return json(req, {
     folder: { id: folder.id, name: folder.name, mimeType: folder.mimeType },
     collection_id: collectionId,
   });
@@ -311,7 +316,7 @@ async function handleCreateFolder(name: string, rootId: string, body: any): Prom
 // PATCH /rename
 // ---------------------------------------------------------------------------
 
-async function handleRename(itemId: string, newName: string, rootId: string): Promise<Response> {
+async function handleRename(req: Request, itemId: string, newName: string, rootId: string): Promise<Response> {
   const token = await getValidAccessToken();
   await assertWithinRoot(token, itemId, rootId);
 
@@ -326,7 +331,7 @@ async function handleRename(itemId: string, newName: string, rootId: string): Pr
   });
   if (!res.ok) {
     const detail = await res.text();
-    return errorResponse(`Gagal mengubah nama di Drive: ${detail}`, 502);
+    return errorResponse(req, `Gagal mengubah nama di Drive: ${detail}`, 502);
   }
 
   // Keep Supabase metadata in sync.
@@ -340,26 +345,26 @@ async function handleRename(itemId: string, newName: string, rootId: string): Pr
       .eq('drive_file_id', itemId);
   }
 
-  return json({ ok: true, id: itemId, name: newName });
+  return json(req, { ok: true, id: itemId, name: newName });
 }
 
 // ---------------------------------------------------------------------------
 // PATCH /move
 // ---------------------------------------------------------------------------
 
-async function handleMove(itemId: string, targetFolderId: string, rootId: string): Promise<Response> {
+async function handleMove(req: Request, itemId: string, targetFolderId: string, rootId: string): Promise<Response> {
   const token = await getValidAccessToken();
   await assertWithinRoot(token, itemId, rootId);
   await assertWithinRoot(token, targetFolderId, rootId);
 
   // Block moving a folder into itself or into any of its descendants.
   if (itemId === targetFolderId) {
-    return errorResponse('Tidak dapat memindahkan folder ke dalam dirinya sendiri.', 422);
+    return errorResponse(req, 'Tidak dapat memindahkan folder ke dalam dirinya sendiri.', 422);
   }
   const itemMeta = await assertWithinRoot(token, itemId, rootId);
   if (itemMeta.mimeType === 'application/vnd.google-apps.folder') {
     if (await isDescendant(token, targetFolderId, itemId)) {
-      return errorResponse('Tidak dapat memindahkan folder ke dalam turunannya sendiri.', 422);
+      return errorResponse(req, 'Tidak dapat memindahkan folder ke dalam turunannya sendiri.', 422);
     }
   }
 
@@ -377,7 +382,7 @@ async function handleMove(itemId: string, targetFolderId: string, rootId: string
   });
   if (!res.ok) {
     const detail = await res.text();
-    return errorResponse(`Gagal memindahkan item di Drive: ${detail}`, 502);
+    return errorResponse(req, `Gagal memindahkan item di Drive: ${detail}`, 502);
   }
 
   // Update collection linkage: a moved folder may no longer map to its
@@ -390,14 +395,14 @@ async function handleMove(itemId: string, targetFolderId: string, rootId: string
     .eq('drive_folder_id', itemId)
     .maybeSingle();
 
-  return json({ ok: true, id: itemId, parents: [targetFolderId] });
+  return json(req, { ok: true, id: itemId, parents: [targetFolderId] });
 }
 
 // ---------------------------------------------------------------------------
 // DELETE /item
 // ---------------------------------------------------------------------------
 
-async function handleDelete(itemId: string, rootId: string): Promise<Response> {
+async function handleDelete(req: Request, itemId: string, rootId: string): Promise<Response> {
   const token = await getValidAccessToken();
   await assertWithinRoot(token, itemId, rootId);
 
@@ -407,7 +412,7 @@ async function handleDelete(itemId: string, rootId: string): Promise<Response> {
     // Delete children deepest-first: list children, recurse, then delete folder.
     const children = await listChildren(token, itemId);
     for (const child of children) {
-      await handleDelete(child.id, rootId);
+      await handleDelete(req, child.id, rootId);
     }
   }
 
@@ -417,7 +422,7 @@ async function handleDelete(itemId: string, rootId: string): Promise<Response> {
   });
   if (!res.ok && res.status !== 204) {
     const detail = await res.text();
-    return errorResponse(`Gagal menghapus item di Drive: ${detail}`, 502);
+    return errorResponse(req, `Gagal menghapus item di Drive: ${detail}`, 502);
   }
 
   // Delete matching metadata in Supabase.
@@ -428,7 +433,7 @@ async function handleDelete(itemId: string, rootId: string): Promise<Response> {
     await supabase.from('uploads').delete().eq('drive_file_id', itemId);
   }
 
-  return json({ ok: true, id: itemId, deleted: true });
+  return json(req, { ok: true, id: itemId, deleted: true });
 }
 
 // ---------------------------------------------------------------------------

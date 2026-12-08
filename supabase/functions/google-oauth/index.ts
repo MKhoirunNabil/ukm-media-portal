@@ -10,7 +10,7 @@ import {
   corsOptions,
   errorResponse,
   exchangeCodeForTokens,
-  getAllowedOrigin,
+  getRequestOrigin,
   getSettings,
   json,
   redirect,
@@ -18,20 +18,24 @@ import {
   verifySupabaseJwt,
 } from '../shared/lib.ts';
 
-Deno.serve(async (req: Request) => {
+Deno.serve({ port: Number(Deno.env.get('PORT') ?? 8000) }, async (req: Request) => {
   try {
-    if (req.method === 'OPTIONS') return corsOptions();
+    if (req.method === 'OPTIONS') return corsOptions(req);
 
-    const { pathname } = new URL(req.url);
+    const rawPathname = new URL(req.url).pathname;
+    // Supabase Edge Functions meneruskan prefix `/google-oauth` (atau `/functions/v1/google-oauth`).
+    const pathname = rawPathname
+      .replace(/^\/functions\/v1\/google-oauth/, '')
+      .replace(/^\/google-oauth/, '') || '/';
 
     // ---- GET /connect -----------------------------------------------------
     if (pathname === '/connect' && req.method === 'GET') {
       // Admin-only: require a valid Supabase session.
       const userId = await verifySupabaseJwt(req.headers.get('Authorization'));
       if (!userId) {
-        return errorResponse('Sesi admin tidak valid. Silakan masuk kembali.', 401);
+        return errorResponse(req, 'Sesi admin tidak valid. Silakan masuk kembali.', 401);
       }
-      return json({ url: buildOAuthConsentUrl() });
+      return json(req, { url: buildOAuthConsentUrl() });
     }
 
     // ---- GET /callback ----------------------------------------------------
@@ -43,13 +47,13 @@ Deno.serve(async (req: Request) => {
       if (!code) {
         const error = url.searchParams.get('error');
         if (wantsJson) {
-          return errorResponse(
+          return errorResponse(req, 
             error ? `Otorisasi ditolak: ${error}` : 'Kode otorisasi tidak tersedia.',
             400,
           );
         }
         // Bounce back to the settings page with an error flag for the UI.
-        return redirect(`${getAllowedOrigin()}/admin/settings?error=oauth`);
+        return redirect(req, `${getRequestOrigin(req)}/admin/settings?error=oauth`);
       }
 
       const tokens = await exchangeCodeForTokens(code);
@@ -65,7 +69,7 @@ Deno.serve(async (req: Request) => {
 
       if (wantsJson) {
         const settings = await getSettings();
-        return json({
+        return json(req, {
           connected: true,
           expires_at: new Date(tokens.expires_at).toISOString(),
           has_root_folder: Boolean(settings.drive_root_folder_id),
@@ -73,13 +77,13 @@ Deno.serve(async (req: Request) => {
       }
 
       // Browser flow: redirect back into the app.
-      return redirect(`${getAllowedOrigin()}/admin/settings?connected=1`);
+      return redirect(req, `${getRequestOrigin(req)}/admin/settings?connected=1`);
     }
 
-    return errorResponse('Rute tidak ditemukan.', 404);
+    return errorResponse(req, 'Rute tidak ditemukan.', 404);
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Terjadi kesalahan.';
     // Don't leak env misconfiguration details to clients beyond the message.
-    return errorResponse(message, 500);
+    return errorResponse(req, message, 500);
   }
 });

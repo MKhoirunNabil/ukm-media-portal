@@ -17,18 +17,18 @@ import {
   verifySupabaseJwt,
 } from '../shared/lib.ts';
 
-Deno.serve(async (req: Request) => {
+Deno.serve({ port: Number(Deno.env.get('PORT') ?? 8000) }, async (req: Request) => {
   try {
-    if (req.method === 'OPTIONS') return corsOptions();
+    if (req.method === 'OPTIONS') return corsOptions(req);
 
     const userId = await verifySupabaseJwt(req.headers.get('Authorization'));
     if (!userId) {
-      return errorResponse('Sesi admin tidak valid. Silakan masuk kembali.', 401);
+      return errorResponse(req, 'Sesi admin tidak valid. Silakan masuk kembali.', 401);
     }
 
     if (req.method === 'GET') {
       const settings = await getSettings();
-      return json({
+      return json(req, {
         google_connected: Boolean(settings.google_refresh_token) || Boolean(settings.google_access_token),
         google_expires_at: settings.google_token_expires_at ?? null,
         drive_root_folder_id: settings.drive_root_folder_id,
@@ -42,7 +42,7 @@ Deno.serve(async (req: Request) => {
     if (req.method === 'POST') {
       const body = await req.json().catch(() => null);
       if (!body || typeof body !== 'object') {
-        return errorResponse('Isi permintaan tidak valid.', 400);
+        return errorResponse(req, 'Isi permintaan tidak valid.', 400);
       }
 
       const updates: Array<[string, string]> = [];
@@ -59,7 +59,7 @@ Deno.serve(async (req: Request) => {
       if (typeof body.max_file_size_mb === 'string' || typeof body.max_file_size_mb === 'number') {
         const mb = Number(body.max_file_size_mb);
         if (!Number.isFinite(mb) || mb < 1 || mb > 102400) {
-          return errorResponse('Batas ukuran file harus antara 1 dan 102400 MB.', 422);
+          return errorResponse(req, 'Batas ukuran file harus antara 1 dan 102400 MB.', 422);
         }
         updates.push(['max_file_size_mb', String(Math.floor(mb))]);
       }
@@ -69,7 +69,7 @@ Deno.serve(async (req: Request) => {
           .map((e: string) => e.trim().toLowerCase().replace(/^\./, ''))
           .filter(Boolean);
         if (exts.length === 0) {
-          return errorResponse('Daftar ekstensi tidak boleh kosong.', 422);
+          return errorResponse(req, 'Daftar ekstensi tidak boleh kosong.', 422);
         }
         updates.push(['allowed_extensions', exts.join(',')]);
       }
@@ -79,7 +79,7 @@ Deno.serve(async (req: Request) => {
       }
 
       const settings = await getSettings();
-      return json({
+      return json(req, {
         ok: true,
         drive_root_folder_id: settings.drive_root_folder_id,
         upload_code: settings.upload_code,
@@ -89,9 +89,9 @@ Deno.serve(async (req: Request) => {
       });
     }
 
-    return errorResponse('Metode tidak didukung.', 405);
+    return errorResponse(req, 'Metode tidak didukung.', 405);
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Terjadi kesalahan.';
-    return errorResponse(message, 500);
+    return errorResponse(req, message, 500);
   }
 });

@@ -1,0 +1,11 @@
+UKM Event Media Portal — Log Debug
+Dibuat: 2026-12-08T15:13:33.715Z
+================================================================
+[2026-12-08T15:13:10.063Z] ERROR [api] ✗ POST admin-settings/ gagal jaringan
+      -> 122ms · Failed to fetch · https://zjgqxdndhxekbfdgpbvt.supabase.co/functions/v1/admin-settings/
+[2026-12-08T15:13:09.941Z] INFO  [api] → POST admin-settings/
+      -> https://zjgqxdndhxekbfdgpbvt.supabase.co/functions/v1/admin-settings/
+[2026-12-08T15:12:54.364Z] ERROR [api] ✗ GET google-oauth/connect gagal jaringan
+      -> 167ms · Failed to fetch · https://zjgqxdndhxekbfdgpbvt.supabase.co/functions/v1/google-oauth/connect
+[2026-12-08T15:12:54.197Z] INFO  [api] → GET google-oauth/connect
+      -> https://zjgqxdndhxekbfdgpbvt.supabase.co/functions/v1/google-oauth/connect

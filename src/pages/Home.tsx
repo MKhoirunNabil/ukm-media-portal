@@ -90,11 +90,18 @@ export default function Home() {
     }
   }, [collections, collectionId])
 
-  const acceptAttribute = useMemo(() => allowedExt.split(',').filter(Boolean).map((e) => `.${e}`).join(','), [allowedExt])
+  // Normalisasi: pastikan allowedExt selalu string sebelum di-split,
+  // agar tidak crash jika data pengaturan belum lengkap.
+  const allowedExtList = (allowedExt ?? '').split(',').map((e) => e.trim().toLowerCase()).filter(Boolean)
+
+  const acceptAttribute = useMemo(
+    () => allowedExtList.map((e) => `.${e}`).join(','),
+    [allowedExtList],
+  )
 
   const validateFile = (file: File): string | null => {
     const ext = file.name.split('.').pop()?.toLowerCase() ?? ''
-    if (!allowedExt.split(',').map((e) => e.trim().toLowerCase()).includes(ext)) {
+    if (!allowedExtList.includes(ext)) {
       return `Jenis file tidak diizinkan: .${ext || '(tanpa ekstensi)'}`
     }
     const maxBytes = maxSizeMb * 1024 * 1024

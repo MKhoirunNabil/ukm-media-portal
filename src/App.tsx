@@ -1,6 +1,7 @@
 import { Routes, Route, Navigate } from 'react-router-dom'
 import { ToastProvider } from './components/Toast'
 import { ErrorBoundary } from './components/ErrorBoundary'
+import { LogPanel } from './components/LogPanel'
 import Home from './pages/Home'
 import AdminLogin from './pages/AdminLogin'
 import AdminMedia from './pages/admin/AdminMedia'
@@ -41,6 +42,7 @@ export default function App() {
         />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
+      <LogPanel />
     </ToastProvider>
     </ErrorBoundary>
   )

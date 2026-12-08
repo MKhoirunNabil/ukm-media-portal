@@ -6,6 +6,7 @@
 
 import { supabase } from './supabase'
 import { getAuthToken } from './authToken'
+import { logger, snippet, logApiCall } from './logger'
 import type {
   AdminSettings,
   ListMediaResponse,
@@ -14,14 +15,22 @@ import type {
 } from './types'
 
 /**
- * Base URL untuk memanggil Supabase Edge Functions.
+ * Basis URL untuk memanggil Supabase Edge Functions.
  *
  * PENTING: Edge Functions harus dipanggil ke **Supabase origin**
- * (`https://xxx.supabase.co/functions/...`), bukan ke origin Cloudflare Pages.
+ * (`https://xxx.supabase.co/functions/v1/...`), bukan ke origin Cloudflare Pages
+ * dan wajib menyertakan prefix `/v1`.
  * Jika dipanggil ke origin Pages, request akan ditangkap oleh `_redirects`
  * (`/* /index.html 200`) dan kembalikan HTML — bukan JSON fungsi.
+ *
+ * Untuk pengujian lokal, set `VITE_FUNCTIONS_BASE` ke server fungsi lokal
+ * (mis. `http://localhost:54321/functions/v1` dari `supabase functions serve`),
+ * sehingga panggilan mengarah ke server lokal sementara auth/DB tetap ke Supabase asli.
+ * Jika tidak diset, default ke `<VITE_SUPABASE_URL>/functions/v1`.
  */
-function apiBase(): string {
+function functionsBase(): string {
+  const override = (import.meta.env.VITE_FUNCTIONS_BASE ?? '').trim()
+  if (override) return override.replace(/\/+$/, '')
   const base = (import.meta.env.VITE_SUPABASE_URL ?? '').trim().replace(/\/+$/, '')
   if (!base) {
     throw new ApiError(
@@ -29,7 +38,7 @@ function apiBase(): string {
       500,
     )
   }
-  return base
+  return `${base}/functions/v1`
 }
 
 export class ApiError extends Error {
@@ -63,11 +72,23 @@ async function callFunction<T>(
     headers.Authorization = `Bearer ${token}`
   }
 
-  const res = await fetch(`${apiBase()}/functions/${functionName}${path}`, {
-    ...init,
-    headers,
-  })
+  const url = `${functionsBase()}/${functionName}${path}`
+  const method = (init.method ?? 'GET').toUpperCase()
+  const start = performance.now()
+  logger.info('api', `→ ${method} ${functionName}${path}`, url)
 
+  let res: Response
+  try {
+    res = await fetch(url, { ...init, headers })
+  } catch (err) {
+    // fetch() throw TypeError "Failed to fetch" saat jaringan/CORS gagal.
+    const dur = Math.round(performance.now() - start)
+    const msg = err instanceof Error ? err.message : String(err)
+    logger.error('api', `✗ ${method} ${functionName}${path} gagal jaringan`, `${dur}ms · ${msg} · ${url}`)
+    throw new ApiError(`Koneksi ke fungsi gagal: ${msg}`, 0)
+  }
+
+  const dur = Math.round(performance.now() - start)
   const text = await res.text()
   let data: unknown = null
   try {
@@ -81,17 +102,20 @@ async function callFunction<T>(
       (data && typeof data === 'object' && 'error' in data
         ? String((data as { error: unknown }).error)
         : `Permintaan gagal (status ${res.status})`)
+    logger.warn('api', `✗ ${method} ${functionName}${path} → ${res.status}`, `${dur}ms · ${url} · ${snippet(text)}`)
     throw new ApiError(message, res.status)
   }
   // Respons kosong/null berarti fungsi tidak deployed dengan benar
   // (mis. Pages mengembalikan index.html). Jangan kembalikan null —
   // itu menyebabkan crash "Cannot read properties of null".
   if (data === null) {
+    logger.warn('api', `? ${method} ${functionName}${path} → ${res.status} respons kosong`, `${dur}ms · ${url}`)
     throw new ApiError(
       'Respons dari fungsi edge kosong. Pastikan fungsi sudah deployed dengan benar di Supabase.',
       502,
     )
   }
+  logger.info('api', `✓ ${method} ${functionName}${path} → ${res.status}`, `${dur}ms · ${url}`)
   return data as T
 }
 
@@ -126,30 +150,55 @@ export async function completeUpload(payload: {
 }
 
 export async function fetchActiveCollections() {
-  const { data, error } = await supabase
-    .from('collections')
-    .select('id, name, slug')
-    .eq('is_active', true)
-    .order('created_at', { ascending: true })
-  if (error) {
-    throw new ApiError(
-      error.message || 'Gagal memuat sesi acara. Periksa konfigurasi Supabase.',
-      0,
-    )
-  }
-  return (data ?? []) as { id: string; name: string; slug: string }[]
+  return logApiCall(
+    'api',
+    'GET collections',
+    (import.meta.env.VITE_SUPABASE_URL ?? '').trim(),
+    'GET',
+    async () => {
+      const { data, error } = await supabase
+        .from('collections')
+        .select('id, name, slug')
+        .eq('is_active', true)
+        .order('created_at', { ascending: true })
+      if (error) {
+        throw new ApiError(
+          error.message || 'Gagal memuat sesi acara. Periksa konfigurasi Supabase.',
+          0,
+        )
+      }
+      return (data ?? []) as { id: string; name: string; slug: string }[]
+    },
+  )
 }
 
 export async function fetchPublicSettings() {
-  // upload_enabled / allowed_extensions / max_file_size_mb are needed to
-  // render the public form; they are intentionally non-sensitive.
-  const { data, error } = await supabase.rpc('get_public_settings')
-  if (error) throw new ApiError(error.message || 'Gagal memuat konfigurasi upload.', 0)
-  return data as {
-    upload_enabled: boolean
-    allowed_extensions: string
-    max_file_size_mb: number
-  }
+  return logApiCall(
+    'api',
+    'RPC get_public_settings',
+    (import.meta.env.VITE_SUPABASE_URL ?? '').trim(),
+    'POST',
+    async () => {
+      // upload_enabled / allowed_extensions / max_file_size_mb are needed to
+      // render the public form; they are intentionally non-sensitive.
+      const { data, error } = await supabase.rpc('get_public_settings')
+      if (error) throw new ApiError(error.message || 'Gagal memuat konfigurasi upload.', 0)
+      // Normalisasi: RPC bisa mengembalikan null/field yang hilang (misal migrasi
+      // belum jalan). Agar .split() di halaman tidak crash, pastikan nilai selalu
+      // bertipe lengkap dengan default yang aman.
+      const d = (data ?? {}) as Partial<{
+        upload_enabled: boolean
+        allowed_extensions: string
+        max_file_size_mb: number
+      }>
+      return {
+        upload_enabled: d.upload_enabled ?? true,
+        allowed_extensions:
+          d.allowed_extensions ?? 'mp4,mov,mkv,webm,avi,m4v,jpg,jpeg,png,webp,gif',
+        max_file_size_mb: Number(d.max_file_size_mb) || 10240,
+      }
+    },
+  )
 }
 
 // ---------------------------------------------------------------------------
@@ -214,7 +263,7 @@ function mediaUrl(path: string): string {
   })
   const token = getAuthToken()
   if (token) params.set('token', token)
-  return `${apiBase()}/functions/admin-media${path}?${params.toString()}`
+  return `${functionsBase()}/admin-media${path}?${params.toString()}`
 }
 
 export function adminStreamUrl(fileId: string): string {
