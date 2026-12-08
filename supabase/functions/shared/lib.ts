@@ -169,6 +169,16 @@ const SETTING_KEYS = [
   'allowed_extensions',
 ] as const;
 
+export function extractDriveFolderId(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+  const folderMatch = trimmed.match(/\/folders\/([a-zA-Z0-9_-]+)/);
+  if (folderMatch) return folderMatch[1];
+  const idMatch = trimmed.match(/[?&]id=([a-zA-Z0-9_-]+)/);
+  if (idMatch) return idMatch[1];
+  return trimmed;
+}
+
 export async function getSettings(): Promise<Settings> {
   const supabase = await getSupabaseAdmin();
   const { data, error } = await supabase
@@ -182,7 +192,7 @@ export async function getSettings(): Promise<Settings> {
     google_access_token: map.get('google_access_token'),
     google_refresh_token: map.get('google_refresh_token'),
     google_token_expires_at: map.get('google_token_expires_at'),
-    drive_root_folder_id: map.get('drive_root_folder_id') ?? '',
+    drive_root_folder_id: extractDriveFolderId(map.get('drive_root_folder_id') ?? ''),
     upload_code: map.get('upload_code') ?? '',
     upload_enabled: map.get('upload_enabled') ?? 'false',
     max_file_size_mb: map.get('max_file_size_mb') ?? '10240',
@@ -354,16 +364,17 @@ export async function assertWithinRoot(accessToken: string, itemId: string, root
     return driveGetFileMeta(accessToken, itemId, 'id,name,mimeType,size,webViewLink,parents,thumbnailLink');
   }
 
-  // Walk parents chain upward.
+  // Walk parents chain upward, preserving the target item's metadata (depth 0).
   let currentId: string | undefined = itemId;
   const seen = new Set<string>([itemId]);
-  let current: DriveFile | null = null;
+  let targetMeta: DriveFile | null = null;
 
   for (let depth = 0; depth < MAX_DEPTH && currentId; depth++) {
-    current = await driveGetFileMeta(accessToken, currentId);
+    const current = await driveGetFileMeta(accessToken, currentId);
     if (!current) throw new NotFoundError();
+    if (depth === 0) targetMeta = current;
     if (currentId === rootFolderId) {
-      return current;
+      return targetMeta!;
     }
     const parents = current.parents ?? [];
     currentId = parents[0];
@@ -371,7 +382,7 @@ export async function assertWithinRoot(accessToken: string, itemId: string, root
       // Cycle — treat as outside root.
       throw new NotFoundError('Siklus struktur folder terdeteksi.');
     }
-    seen.add(currentId);
+    if (currentId) seen.add(currentId);
   }
 
   throw new NotFoundError();

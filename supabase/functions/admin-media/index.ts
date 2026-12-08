@@ -264,7 +264,7 @@ async function handleThumb(req: Request, fileId: string, rootId: string): Promis
 async function handleCreateFolder(req: Request, name: string, rootId: string, body: any): Promise<Response> {
   const token = await getValidAccessToken();
 
-  const res = await fetch('https://www.googleapis.com/drive/v3/files', {
+  const res = await fetch('https://www.googleapis.com/drive/v3/files?supportsAllDrives=true', {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${token}`,
@@ -274,7 +274,6 @@ async function handleCreateFolder(req: Request, name: string, rootId: string, bo
       name,
       mimeType: 'application/vnd.google-apps.folder',
       parents: [rootId],
-      supportsAllDrives: true,
     }),
   });
   if (!res.ok) {
@@ -321,14 +320,17 @@ async function handleRename(req: Request, itemId: string, newName: string, rootI
   await assertWithinRoot(token, itemId, rootId);
 
   const isFolder = await isFolderItem(token, itemId);
-  const res = await fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(itemId)}`, {
-    method: 'PATCH',
-    headers: {
-      Authorization: `Bearer ${token}`,
-      'Content-Type': 'application/json; charset=UTF-8',
+  const res = await fetch(
+    `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(itemId)}?supportsAllDrives=true`,
+    {
+      method: 'PATCH',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json; charset=UTF-8',
+      },
+      body: JSON.stringify({ name: newName }),
     },
-    body: JSON.stringify({ name: newName, supportsAllDrives: true }),
-  });
+  );
   if (!res.ok) {
     const detail = await res.text();
     return errorResponse(req, `Gagal mengubah nama di Drive: ${detail}`, 502);
@@ -368,18 +370,24 @@ async function handleMove(req: Request, itemId: string, targetFolderId: string, 
     }
   }
 
-  const res = await fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(itemId)}`, {
-    method: 'PATCH',
-    headers: {
-      Authorization: `Bearer ${token}`,
-      'Content-Type': 'application/json; charset=UTF-8',
-    },
-    body: JSON.stringify({
-      addParents: targetFolderId,
-      removeParents: (itemMeta.parents ?? []).join(','),
-      supportsAllDrives: true,
-    }),
+  const moveParams = new URLSearchParams({
+    addParents: targetFolderId,
+    supportsAllDrives: 'true',
   });
+  const oldParents = (itemMeta.parents ?? []).join(',');
+  if (oldParents) moveParams.set('removeParents', oldParents);
+
+  const res = await fetch(
+    `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(itemId)}?${moveParams.toString()}`,
+    {
+      method: 'PATCH',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json; charset=UTF-8',
+      },
+      body: JSON.stringify({}),
+    },
+  );
   if (!res.ok) {
     const detail = await res.text();
     return errorResponse(req, `Gagal memindahkan item di Drive: ${detail}`, 502);
@@ -403,6 +411,9 @@ async function handleMove(req: Request, itemId: string, targetFolderId: string, 
 // ---------------------------------------------------------------------------
 
 async function handleDelete(req: Request, itemId: string, rootId: string): Promise<Response> {
+  if (itemId === rootId) {
+    return errorResponse(req, 'Folder utama tidak dapat dihapus.', 403);
+  }
   const token = await getValidAccessToken();
   await assertWithinRoot(token, itemId, rootId);
 
@@ -416,10 +427,13 @@ async function handleDelete(req: Request, itemId: string, rootId: string): Promi
     }
   }
 
-  const res = await fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(itemId)}`, {
-    method: 'DELETE',
-    headers: { Authorization: `Bearer ${token}` },
-  });
+  const res = await fetch(
+    `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(itemId)}?supportsAllDrives=true`,
+    {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${token}` },
+    },
+  );
   if (!res.ok && res.status !== 204) {
     const detail = await res.text();
     return errorResponse(req, `Gagal menghapus item di Drive: ${detail}`, 502);

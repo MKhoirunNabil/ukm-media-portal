@@ -11,6 +11,7 @@
 import {
   corsOptions,
   errorResponse,
+  extractDriveFolderId,
   getSettings,
   json,
   updateSetting,
@@ -48,7 +49,7 @@ Deno.serve({ port: Number(Deno.env.get('PORT') ?? 8000) }, async (req: Request) 
       const updates: Array<[string, string]> = [];
 
       if (typeof body.drive_root_folder_id === 'string') {
-        updates.push(['drive_root_folder_id', body.drive_root_folder_id.trim()]);
+        updates.push(['drive_root_folder_id', extractDriveFolderId(body.drive_root_folder_id)]);
       }
       if (typeof body.upload_code === 'string') {
         updates.push(['upload_code', body.upload_code.trim()]);

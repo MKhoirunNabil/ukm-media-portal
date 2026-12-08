@@ -72,7 +72,7 @@
   }
 
   .label {
-    @apply mb-1.5 block text-xs font-medium uppercase tracking-wide text-zinc-400;
+    @apply mb-1.5 block text-xs font-medium uppercase tracking-wide text-zinc-600;
   }
 
   .surface {

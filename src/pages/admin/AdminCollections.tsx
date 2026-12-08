@@ -222,17 +222,10 @@ function QrModal({ target, onClose }: QrModalProps) {
   }, [toast])
 
   useEffect(() => {
-    if (!canvasRef.current) return
-    const render = () => {
-      if (loadingSettings || !uploadCode || !canvasRef.current) {
-        setTimeout(render, 200)
-        return
-      }
-      renderQrToCanvas(canvasRef.current, buildUrl()).catch((err: unknown) =>
-        toast.show('error', err instanceof Error ? err.message : 'Gagal membuat kode QR.'),
-      )
-    }
-    render()
+    if (loadingSettings || !uploadCode || !canvasRef.current) return
+    renderQrToCanvas(canvasRef.current, buildUrl()).catch((err: unknown) =>
+      toast.show('error', err instanceof Error ? err.message : 'Gagal membuat kode QR.'),
+    )
   }, [target, uploadCode, loadingSettings, toast])
 
   const downloadPng = async () => {
@@ -254,7 +247,7 @@ function QrModal({ target, onClose }: QrModalProps) {
 
   const buildUrl = (): string => {
     const slug = target.kind === 'session' ? target.collection.slug : undefined
-    const base = `${window.location.origin}${window.location.pathname}`
+    const base = `${window.location.origin}/`
     if (slug) {
       return `${base}?code=${encodeURIComponent(uploadCode)}&collection=${encodeURIComponent(slug)}`
     }

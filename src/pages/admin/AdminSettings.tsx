@@ -93,11 +93,21 @@ export default function AdminSettings() {
     }
   }, [toast])
 
+  const extractFolderId = (raw: string) => {
+    const trimmed = raw.trim()
+    const folderMatch = trimmed.match(/\/folders\/([a-zA-Z0-9_-]+)/)
+    if (folderMatch) return folderMatch[1]
+    const idMatch = trimmed.match(/[?&]id=([a-zA-Z0-9_-]+)/)
+    if (idMatch) return idMatch[1]
+    return trimmed
+  }
+
   const handleSave = async () => {
     setSaving(true)
     try {
+      const cleanedFolderId = extractFolderId(rootFolderId)
       const updated = await saveAdminSettings({
-        drive_root_folder_id: rootFolderId.trim(),
+        drive_root_folder_id: cleanedFolderId,
         upload_code: uploadCode.trim(),
         upload_enabled: uploadEnabled,
         max_file_size_mb: maxFileSizeMb,
@@ -185,23 +195,24 @@ export default function AdminSettings() {
                 </span>
                 <div>
                   <p className="text-sm font-medium text-zinc-800">Status Upload Publik</p>
-                  <p className="text-xs text-zinc-400">
+                  <p className="text-xs text-zinc-500">
                     Matikan secara instan untuk menghentikan semua upload peserta.
                   </p>
                 </div>
               </div>
               <button
+                type="button"
                 role="switch"
                 aria-checked={uploadEnabled}
                 aria-label="Status upload publik"
                 onClick={() => setUploadEnabled((v) => !v)}
-                className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${
+                className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors ${
                   uploadEnabled ? 'bg-emerald-600' : 'bg-zinc-300'
                 }`}
               >
                 <span
-                  className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform ${
-                    uploadEnabled ? 'translate-x-5' : 'translate-x-0.5'
+                  className={`pointer-events-none block h-5 w-5 rounded-full bg-white shadow-sm transition-transform ${
+                    uploadEnabled ? 'translate-x-[22px]' : 'translate-x-0.5'
                   }`}
                 />
               </button>
@@ -278,12 +289,13 @@ export default function AdminSettings() {
               onChange={(e) => setRootFolderId(e.target.value)}
             />
             <button
+              type="button"
               onClick={() => {
                 setRootFolderId(rootFolderId.trim())
                 handleSave()
               }}
               disabled={saving}
-              className="btn-secondary sm:w-auto"
+              className="btn-secondary shrink-0 whitespace-nowrap sm:w-auto"
             >
               {saving ? <Spinner className="h-4 w-4" /> : <Save className="h-4 w-4" />}
               Simpan ID Folder

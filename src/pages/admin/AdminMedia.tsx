@@ -155,13 +155,8 @@ export default function AdminMedia() {
   }, [toast])
 
   useEffect(() => {
-    if (rootFolderId) load()
-  }, [rootFolderId, load])
-
-  useEffect(() => {
-    // Reload (not append) whenever filters change.
     if (folderId) load()
-  }, [searchDebounced, type, sort, folderId])
+  }, [folderId, load])
 
   const folderItems = useMemo(() => items.filter((i) => i.kind === 'folder'), [items])
 
