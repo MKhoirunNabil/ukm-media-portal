@@ -190,14 +190,16 @@ async function handleStream(req: Request, fileId: string, rootId: string): Promi
     alt: 'media',
     supportsAllDrives: 'true',
   });
+  const driveHeaders: Record<string, string> = {
+    Authorization: `Bearer ${token}`,
+  };
+  if (incomingRange) {
+    driveHeaders.Range = incomingRange;
+  }
+
   const res = await fetch(
     `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?${params.toString()}`,
-    {
-      headers: {
-        Authorization: `Bearer ${token}`,
-        Range: incomingRange ?? '',
-      },
-    },
+    { headers: driveHeaders },
   );
 
   if (res.status === 404) {
@@ -208,7 +210,8 @@ async function handleStream(req: Request, fileId: string, rootId: string): Promi
   }
 
   const outHeaders: Record<string, string> = {};
-  if (incomingRange) outHeaders['Content-Range'] = res.headers.get('Content-Range') ?? '';
+  const contentRange = res.headers.get('Content-Range');
+  if (incomingRange && contentRange) outHeaders['Content-Range'] = contentRange;
   outHeaders['Accept-Ranges'] = 'bytes';
   outHeaders['Cache-Control'] = 'private, no-store';
   const ctype = res.headers.get('Content-Type');
@@ -238,23 +241,43 @@ async function handleThumb(req: Request, fileId: string, rootId: string): Promis
   const token = await getValidAccessToken();
   const meta = await assertWithinRoot(token, fileId, rootId);
 
-  if (!meta.thumbnailLink) {
-    return errorResponse(req, 'File ini tidak memiliki thumbnail.', 404);
+  if (meta.thumbnailLink) {
+    // Normalize the size suffix to s480.
+    const thumbUrl = meta.thumbnailLink.replace(/=[^=]*$/, '=s480');
+    let res = await fetch(thumbUrl, { headers: { Authorization: `Bearer ${token}` } });
+    if (!res.ok) {
+      res = await fetch(thumbUrl);
+    }
+    if (res.ok && res.body) {
+      return new Response(res.body, {
+        headers: {
+          'Content-Type': res.headers.get('Content-Type') || 'image/jpeg',
+          'Cache-Control': 'private, max-age=300',
+          'Access-Control-Allow-Origin': getRequestOrigin(req),
+        },
+      });
+    }
   }
-  // Normalize the size suffix to s480.
-  const thumbUrl = meta.thumbnailLink.replace(/=[^=]*$/, '=s480');
 
-  const res = await fetch(thumbUrl, { headers: { Authorization: `Bearer ${token}` } });
-  if (!res.ok) {
-    return errorResponse(req, 'Gagal memuat thumbnail.', 404);
+  // Fallback untuk foto yang baru diupload (thumbnail Drive belum selesai diproses):
+  // kirim langsung byte gambar asli agar bisa tampil real-time.
+  if (isImageMime(meta.mimeType)) {
+    const rawRes = await fetch(
+      `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?alt=media&supportsAllDrives=true`,
+      { headers: { Authorization: `Bearer ${token}` } },
+    );
+    if (rawRes.ok && rawRes.body) {
+      return new Response(rawRes.body, {
+        headers: {
+          'Content-Type': rawRes.headers.get('Content-Type') || meta.mimeType || 'image/jpeg',
+          'Cache-Control': 'private, max-age=300',
+          'Access-Control-Allow-Origin': getRequestOrigin(req),
+        },
+      });
+    }
   }
-  return new Response(res.body, {
-    headers: {
-      'Content-Type': res.headers.get('Content-Type') || 'image/jpeg',
-      'Cache-Control': 'private, no-store',
-      'Access-Control-Allow-Origin': getRequestOrigin(req),
-    },
-  });
+
+  return errorResponse(req, 'File ini tidak memiliki thumbnail.', 404);
 }
 
 // ---------------------------------------------------------------------------

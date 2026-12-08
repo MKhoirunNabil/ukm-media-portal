@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { X, ChevronLeft, ChevronRight, ZoomIn, ZoomOut, Maximize, ImageIcon } from 'lucide-react'
 import { adminThumbUrl, adminStreamUrl } from '../lib/api'
+import { useAuthMediaUrl } from '../lib/useAuthMedia'
 import type { MediaItem } from '../lib/types'
 import { Spinner } from './Toast'
 
@@ -20,11 +21,17 @@ type FitMode = 'contain' | 'fill'
 export function ImageLightbox({ items, index, onIndexChange, onClose }: Props) {
   const [zoom, setZoom] = useState(1)
   const [fit, setFit] = useState<FitMode>('contain')
-  const [loading, setLoading] = useState(true)
 
   const item = items[index]
   const imageItems = items.filter((i) => i.isImage)
   const imageIndex = imageItems.findIndex((i) => i.id === item?.id)
+
+  // Ambil gambar lewat fetch terautentikasi (full stream agar tajam & real-time).
+  const targetUrl = item ? (zoom > 1 ? adminStreamUrl(item.id) : adminThumbUrl(item.id)) : null
+  const primary = useAuthMediaUrl(targetUrl)
+  const fallback = useAuthMediaUrl(primary.error && item ? adminStreamUrl(item.id) : null)
+  const resolvedSrc = primary.src ?? fallback.src
+  const loading = primary.loading || (primary.error && fallback.loading)
 
   const go = useCallback(
     (dir: -1 | 1) => {
@@ -37,10 +44,6 @@ export function ImageLightbox({ items, index, onIndexChange, onClose }: Props) {
     },
     [imageIndex, imageItems, items, onIndexChange],
   )
-
-  useEffect(() => {
-    setLoading(true)
-  }, [item?.id])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -58,9 +61,6 @@ export function ImageLightbox({ items, index, onIndexChange, onClose }: Props) {
   }, [go, onClose])
 
   if (!item) return null
-
-  // Use the original bytes for zoomed viewing; thumbnail for quick nav.
-  const src = zoom > 1 ? adminStreamUrl(item.id) : adminThumbUrl(item.id)
 
   return (
     <div
@@ -117,25 +117,27 @@ export function ImageLightbox({ items, index, onIndexChange, onClose }: Props) {
             <Spinner className="h-6 w-6 text-zinc-500" />
           </div>
         )}
-        <img
-          src={src}
-          alt={item.name}
-          onLoad={() => setLoading(false)}
-          onError={() => setLoading(false)}
-          style={{
-            maxWidth: fit === 'contain' ? '100%' : 'none',
-            maxHeight: fit === 'contain' ? '100%' : 'none',
-            transform: `scale(${zoom})`,
-            transition: 'transform 120ms ease-out',
-            objectFit: fit === 'contain' ? 'contain' : 'fill',
-            cursor: zoom > 1 ? 'zoom-out' : 'zoom-in',
-          }}
-          onClick={() => {
-            if (zoom > 1) setZoom(1)
-            else setZoom(2)
-          }}
-          className="select-none rounded"
-        />
+        {resolvedSrc ? (
+          <img
+            src={resolvedSrc}
+            alt={item.name}
+            style={{
+              maxWidth: fit === 'contain' ? '100%' : 'none',
+              maxHeight: fit === 'contain' ? '100%' : 'none',
+              transform: `scale(${zoom})`,
+              transition: 'transform 120ms ease-out',
+              objectFit: fit === 'contain' ? 'contain' : 'fill',
+              cursor: zoom > 1 ? 'zoom-out' : 'zoom-in',
+            }}
+            onClick={() => {
+              if (zoom > 1) setZoom(1)
+              else setZoom(2)
+            }}
+            className="select-none rounded"
+          />
+        ) : !loading ? (
+          <p className="text-sm text-zinc-400">Gagal memuat pratinjau foto.</p>
+        ) : null}
 
         {imageItems.length > 1 && (
           <>

@@ -183,7 +183,7 @@ export default function AdminMedia() {
     if (item.isVideo) {
       setPreviewItem(item)
     } else {
-      const idx = items.findIndex((i) => i.id === item.id)
+      const idx = imageItems.findIndex((i) => i.id === item.id)
       setLightboxIndex(idx === -1 ? 0 : idx)
     }
   }

@@ -15,6 +15,7 @@ import {
 import type { MediaItem } from '../lib/types'
 import { formatBytes, formatDate } from '../lib/format'
 import { adminThumbUrl } from '../lib/api'
+import { useAuthMediaUrl } from '../lib/useAuthMedia'
 
 interface MediaCardProps {
   item: MediaItem
@@ -38,6 +39,7 @@ type MenuEntry = {
  * desktop and always visible on touch screens (see .kebab-trigger in CSS). */
 export function MediaCard({ item, onPreview, onDetails, onDownload, onRename, onMove, onDelete }: MediaCardProps) {
   const [menuOpen, setMenuOpen] = useState(false)
+  const thumb = useAuthMediaUrl(item.kind === 'file' ? adminThumbUrl(item.id) : null)
 
   const menuEntries = useMenuEntries(item, { onPreview, onDetails, onDownload, onRename, onMove, onDelete, close: () => setMenuOpen(false) })
 
@@ -60,24 +62,27 @@ export function MediaCard({ item, onPreview, onDetails, onDownload, onRename, on
             className="relative block aspect-video w-full overflow-hidden bg-zinc-100"
             aria-label={item.isVideo ? `Putar ${item.name}` : `Lihat ${item.name}`}
           >
-            {item.isVideo ? (
-              <span className="absolute inset-0 flex items-center justify-center text-zinc-400">
-                <FileVideo className="h-8 w-8" />
-              </span>
-            ) : (
+            {thumb.src ? (
               <img
-                src={adminThumbUrl(item.id)}
+                src={thumb.src}
                 alt={item.name}
                 loading="lazy"
                 className="h-full w-full object-cover"
-                onError={(e) => {
-                  ;(e.currentTarget as HTMLImageElement).style.opacity = '0'
-                }}
               />
+            ) : (
+              <span className="absolute inset-0 flex items-center justify-center text-zinc-400">
+                {item.isVideo ? (
+                  <FileVideo className="h-8 w-8" />
+                ) : (
+                  <FileImage className="h-8 w-8" />
+                )}
+              </span>
             )}
-            <span className="absolute left-2 top-2 flex items-center gap-1 rounded bg-zinc-950/70 px-2 py-0.5 text-xs font-medium text-white">
-              <Play className="h-3 w-3" /> Video
-            </span>
+            {item.isVideo && (
+              <span className="absolute left-2 top-2 flex items-center gap-1 rounded bg-zinc-950/70 px-2 py-0.5 text-xs font-medium text-white">
+                <Play className="h-3 w-3" /> Video
+              </span>
+            )}
             <span className="absolute inset-0 flex items-center justify-center bg-zinc-950/0 opacity-0 transition-opacity group-hover:bg-zinc-950/20 group-hover:opacity-100">
               <Eye className="h-6 w-6 text-white" />
             </span>

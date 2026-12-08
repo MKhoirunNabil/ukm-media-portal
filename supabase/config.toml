@@ -1,0 +1,6 @@
+# Supabase Edge Functions configuration
+# admin-media memverifikasi JWT sendiri di dalam kode (header Authorization atau
+# query ?token= untuk streaming <video src>), sehingga gateway tidak memblokir
+# request <video> yang tidak bisa mengirim header Authorization.
+[functions.admin-media]
+verify_jwt = false
