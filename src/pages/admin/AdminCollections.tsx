@@ -1,11 +1,24 @@
 import { useEffect, useRef, useState } from 'react'
-import { FolderKanban, Plus, QrCode, Check, Power, RefreshCw, X } from 'lucide-react'
+import {
+  FolderKanban,
+  Plus,
+  QrCode,
+  Check,
+  Power,
+  RefreshCw,
+  X,
+  Pencil,
+  Trash2,
+  AlertTriangle,
+} from 'lucide-react'
 import {
   createFolder,
+  deleteCollection,
+  getAdminSettings,
   listCollectionsAdmin,
+  renameCollection,
   setCollectionActive,
 } from '../../lib/api'
-import { getAdminSettings } from '../../lib/api'
 import { renderQrToCanvas, qrToDataUrl } from '../../lib/qr'
 import { formatDate } from '../../lib/format'
 import { AdminPageHeader } from '../../components/AdminLayout'
@@ -28,6 +41,11 @@ export default function AdminCollections() {
   const [creating, setCreating] = useState(false)
   const [newName, setNewName] = useState('')
   const [qrTarget, setQrTarget] = useState<{ kind: 'session'; collection: CollectionRow } | { kind: 'master' } | null>(null)
+  const [editTarget, setEditTarget] = useState<CollectionRow | null>(null)
+  const [editName, setEditName] = useState('')
+  const [savingEdit, setSavingEdit] = useState(false)
+  const [deleteTarget, setDeleteTarget] = useState<CollectionRow | null>(null)
+  const [deleting, setDeleting] = useState(false)
 
   const load = async () => {
     setLoading(true)
@@ -70,6 +88,46 @@ export default function AdminCollections() {
       toast.show('success', active ? 'Sesi diaktifkan.' : 'Sesi dinonaktifkan.')
     } catch (err) {
       toast.show('error', err instanceof Error ? err.message : 'Gagal mengubah status sesi.')
+    }
+  }
+
+  const openEdit = (row: CollectionRow) => {
+    setEditTarget(row)
+    setEditName(row.name)
+  }
+
+  const handleRename = async () => {
+    if (!editTarget) return
+    const trimmed = editName.trim()
+    if (!trimmed) {
+      toast.show('error', 'Nama sesi tidak boleh kosong.')
+      return
+    }
+    setSavingEdit(true)
+    try {
+      await renameCollection(editTarget.id, trimmed, editTarget.drive_folder_id)
+      setRows((prev) => prev.map((r) => (r.id === editTarget.id ? { ...r, name: trimmed } : r)))
+      toast.show('success', 'Nama sesi dan folder Drive diperbarui.')
+      setEditTarget(null)
+    } catch (err) {
+      toast.show('error', err instanceof Error ? err.message : 'Gagal mengubah nama sesi.')
+    } finally {
+      setSavingEdit(false)
+    }
+  }
+
+  const handleDelete = async () => {
+    if (!deleteTarget) return
+    setDeleting(true)
+    try {
+      await deleteCollection(deleteTarget.id, deleteTarget.drive_folder_id)
+      setRows((prev) => prev.filter((r) => r.id !== deleteTarget.id))
+      toast.show('success', `Sesi "${deleteTarget.name}" dan folder Drive dihapus.`)
+      setDeleteTarget(null)
+    } catch (err) {
+      toast.show('error', err instanceof Error ? err.message : 'Gagal menghapus sesi acara.')
+    } finally {
+      setDeleting(false)
     }
   }
 
@@ -145,21 +203,42 @@ export default function AdminCollections() {
                     </td>
                     <td className="px-4 py-3 text-zinc-500">{formatDate(row.created_at)}</td>
                     <td className="px-4 py-3">
-                      <div className="flex justify-end gap-1.5">
+                      <div className="flex justify-end gap-1">
                         <button
+                          type="button"
                           onClick={() => setQrTarget({ kind: 'session', collection: row })}
                           className="btn-ghost min-h-[36px] px-2.5"
                           aria-label={`Kode QR untuk ${row.name}`}
+                          title="Kode QR"
                         >
                           <QrCode className="h-4 w-4" />
                         </button>
                         <button
+                          type="button"
+                          onClick={() => openEdit(row)}
+                          className="btn-ghost min-h-[36px] px-2.5"
+                          aria-label={`Ubah nama ${row.name}`}
+                          title="Ubah nama sesi"
+                        >
+                          <Pencil className="h-4 w-4" />
+                        </button>
+                        <button
+                          type="button"
                           onClick={() => toggleActive(row, !row.is_active)}
                           className={`btn-ghost min-h-[36px] px-2.5 ${row.is_active ? 'text-amber-600' : ''}`}
                           aria-label={row.is_active ? 'Nonaktifkan sesi' : 'Aktifkan sesi'}
                           title={row.is_active ? 'Nonaktifkan sesi' : 'Aktifkan sesi'}
                         >
                           <Power className="h-4 w-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setDeleteTarget(row)}
+                          className="btn-ghost min-h-[36px] px-2.5 text-red-600 hover:bg-red-50 hover:text-red-700"
+                          aria-label={`Hapus ${row.name}`}
+                          title="Hapus sesi"
+                        >
+                          <Trash2 className="h-4 w-4" />
                         </button>
                       </div>
                     </td>
@@ -196,6 +275,96 @@ export default function AdminCollections() {
           onClose={() => setQrTarget(null)}
         />
       )}
+
+      {/* Modal Ubah Nama Sesi */}
+      <Modal
+        open={Boolean(editTarget)}
+        title="Ubah Nama Sesi"
+        onClose={() => !savingEdit && setEditTarget(null)}
+        footer={
+          <>
+            <button
+              type="button"
+              onClick={() => setEditTarget(null)}
+              disabled={savingEdit}
+              className="btn-secondary"
+            >
+              Batal
+            </button>
+            <button
+              type="button"
+              onClick={handleRename}
+              disabled={savingEdit || !editName.trim() || editName.trim() === editTarget?.name}
+              className="btn-primary disabled:opacity-50"
+            >
+              {savingEdit ? <Spinner className="h-4 w-4" /> : <Pencil className="h-4 w-4" />}
+              Simpan
+            </button>
+          </>
+        }
+      >
+        <div className="space-y-3">
+          <div>
+            <label className="label" htmlFor="edit-collection-name">
+              Nama Sesi Acara
+            </label>
+            <input
+              id="edit-collection-name"
+              className="input"
+              value={editName}
+              onChange={(e) => setEditName(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && editName.trim() && editName.trim() !== editTarget?.name) {
+                  e.preventDefault()
+                  void handleRename()
+                }
+              }}
+              maxLength={80}
+              autoFocus
+            />
+          </div>
+          <p className="text-xs text-zinc-500">
+            Nama folder di Google Drive juga ikut diperbarui. Tautan QR sesi (/{editTarget?.slug}) tetap berfungsi.
+          </p>
+        </div>
+      </Modal>
+
+      {/* Modal Konfirmasi Hapus Sesi */}
+      <Modal
+        open={Boolean(deleteTarget)}
+        title="Hapus Sesi Acara"
+        onClose={() => !deleting && setDeleteTarget(null)}
+        footer={
+          <>
+            <button
+              type="button"
+              onClick={() => setDeleteTarget(null)}
+              disabled={deleting}
+              className="btn-secondary"
+            >
+              Batal
+            </button>
+            <button
+              type="button"
+              onClick={handleDelete}
+              disabled={deleting}
+              className="btn-danger-solid disabled:opacity-50"
+            >
+              {deleting ? <Spinner className="h-4 w-4" /> : <Trash2 className="h-4 w-4" />}
+              Hapus Definitif
+            </button>
+          </>
+        }
+      >
+        <div className="flex gap-3">
+          <span className="mt-0.5 shrink-0 rounded-md border border-red-200 bg-red-50 p-2">
+            <AlertTriangle className="h-5 w-5 text-red-600" />
+          </span>
+          <p className="text-sm text-zinc-600">
+            Sesi <strong>&ldquo;{deleteTarget?.name}&rdquo;</strong> beserta folder dan seluruh file di dalamnya pada Google Drive akan dihapus permanen. Tindakan ini tidak dapat dibatalkan.
+          </p>
+        </div>
+      </Modal>
     </>
   )
 }

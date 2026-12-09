@@ -328,3 +328,34 @@ export async function setCollectionActive(id: string, isActive: boolean) {
     .eq('id', id)
   if (error) throw new ApiError(error.message || 'Gagal mengubah status sesi.', 0)
 }
+
+export async function renameCollection(
+  id: string,
+  newName: string,
+  driveFolderId: string | null,
+) {
+  const trimmed = newName.trim()
+  if (driveFolderId) {
+    await renameItem(driveFolderId, trimmed)
+  }
+  const { error } = await supabase
+    .from('collections')
+    .update({ name: trimmed })
+    .eq('id', id)
+  if (error) throw new ApiError(error.message || 'Gagal mengubah nama sesi.', 0)
+}
+
+export async function deleteCollection(id: string, driveFolderId: string | null) {
+  if (driveFolderId) {
+    try {
+      await deleteItem(driveFolderId)
+    } catch (err) {
+      // Jika folder sudah dihapus manual di Drive (404), tetap lanjut hapus baris DB.
+      if (!(err instanceof ApiError && err.status === 404)) {
+        throw err
+      }
+    }
+  }
+  const { error } = await supabase.from('collections').delete().eq('id', id)
+  if (error) throw new ApiError(error.message || 'Gagal menghapus sesi acara.', 0)
+}

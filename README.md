@@ -1,17 +1,61 @@
-# UKM Event Media Upload & Management Portal
+# UKM Event Media Portal
 
-Portal upload foto dan video acara UKM ke **Google Drive** melalui kode QR, dengan
-penyediaan media, manajemen file, dan pemutaran video yang terkunci untuk admin.
+Portal pengumpulan dan pengelolaan foto/video acara UKM berbasis **kode QR** yang mengunggah media langsung ke **Google Drive**, dilengkapi dashboard admin untuk manajemen sesi, pratinjau foto, dan pemutaran video.
 
-**Prinsip arsitektur:** file asli **tidak pernah** melewati atau tersimpan di
-Cloudflare atau Supabase. Peserta mengirim byte langsung ke Google Drive melalui
-sesi upload resumable (XHR `PUT` per potongan 8 MiB) dari browser mereka.
+**Prinsip arsitektur — Zero-Server-Storage:**  
+Byte file asli **tidak pernah melewati atau tersimpan** di Cloudflare maupun Supabase. Browser peserta mengunggah potongan data (chunk `8 MiB` via XHR `PUT`) langsung ke sesi *resumable upload* Google Drive.
 
 ---
 
-## 1. Struktur Proyek
+## Fitur Utama
 
+### Halaman Peserta (`/`)
+- **Upload Tanpa Login via QR:** Peserta memindai kode QR acara untuk membuka halaman upload dengan kode akses dan sesi acara terisi otomatis.
+- **Upload Resumable Langsung ke Google Drive:** Mendukung file besar (foto & video hingga batas yang ditentukan admin) dengan progress bar per file dan *retry* otomatis per potongan.
+- **Validasi Ganda (Client & Server):** Pengecekan status buka/tutup upload, kode akses, ekstensi file yang diizinkan, dan batas ukuran maksimal.
+- **Privasi Terjaga:** Peserta hanya dapat mengunggah dan tidak dapat melihat atau mengunduh file milik peserta lain.
+
+### Panel Admin (`/admin/*`)
+- **Media Library (`/admin/media`):** Jelajah folder acara, tampilan grid & daftar, filter tipe (Foto/Video/Folder), pratinjau foto (*lightbox* dengan zoom & navigasi keyboard), pemutar video streaming (*Range-aware*), download file asli, buat folder, ubah nama, pindahkan, dan hapus item.
+- **Sesi Acara & Kode QR (`/admin/collections`):** Buat sesi acara (otomatis membuat subfolder di Google Drive), ubah nama sesi & folder Drive, aktif/nonaktifkan sesi, hapus sesi beserta folder Drive, serta tampilkan/unduh PNG **Kode QR per Sesi** maupun **Kode QR Utama**.
+- **Pengaturan (`/admin/settings`):** Hubungkan/putuskan koneksi Google Drive (OAuth 2.0 dengan *auto-refresh* token), tombol instan buka/tutup upload publik, atur kode akses, batas ukuran maksimal, ekstensi diizinkan, dan ID Folder Utama Drive (mendukung penempelan URL Drive penuh maupun ID folder langsung).
+
+---
+
+## Arsitektur
+
+```text
+Peserta (Browser) ──── XHR PUT (8 MiB chunks) ────► Google Drive (Storage Asli)
+       │                                                     ▲
+       ▼                                                     │ Drive API v3
+Cloudflare Pages (Static SPA)                                │
+       ├── Auth & DB Query ──────► Supabase (Auth + Postgres + RLS)
+       └── /functions/v1/* ──────► Supabase Edge Functions (Deno)
+                                    ├── google-oauth    (OAuth 2.0 + token refresh)
+                                    ├── upload-session  (Validasi kode & buat URI upload)
+                                    ├── upload-complete (Verifikasi & catat metadata)
+                                    ├── admin-media     (List, stream, thumb, CRUD Drive)
+                                    └── admin-settings  (Baca/simpan konfigurasi)
 ```
+
+---
+
+## Teknologi
+
+| Lapisan | Teknologi |
+| --- | --- |
+| Frontend | React 18, TypeScript (strict), Vite 6, Tailwind CSS 3, React Router 6 |
+| Ikon & QR | `lucide-react`, `qrcode` |
+| Backend / API | Supabase Edge Functions (Deno) |
+| Database & Auth | Supabase PostgreSQL (dengan Row Level Security) & Supabase Auth |
+| Storage Media | Google Drive API v3 (Resumable Upload & Streaming Proxy) |
+| Hosting Frontend | Cloudflare Pages (`public/_redirects` untuk SPA routing) |
+
+---
+
+## Struktur Proyek
+
+```text
 ukm-media-portal/
 ├── index.html
 ├── package.json
@@ -19,187 +63,150 @@ ukm-media-portal/
 ├── vite.config.ts
 ├── tailwind.config.js
 ├── postcss.config.js
+├── DEPLOY.md                         # Panduan deploy langkah-demi-langkah
 ├── public/
-│   └── _redirects              # /* /index.html 200  (SPA routing di Cloudflare Pages)
+│   └── _redirects                    # /* /index.html 200 (SPA routing Cloudflare Pages)
 ├── src/
 │   ├── main.tsx
-│   ├── App.tsx
-│   ├── index.css               # Sistem desain Zinc (tailwind components)
+│   ├── App.tsx                       # Routing publik & admin
+│   ├── index.css                     # Sistem desain Zinc (Tailwind components)
 │   ├── lib/
-│   │   ├── supabase.ts         # Supabase client (anon key)
-│   │   ├── api.ts              # Client untuk Edge Functions
-│   │   ├── types.ts
-│   │   ├── format.ts
-│   │   ├── qr.ts               # Render + download PNG kode QR
-│   │   └── chunkUploader.ts    # Mesin upload chunk XHR (8 MiB, retry/resume)
+│   │   ├── supabase.ts               # Client Supabase (anon key)
+│   │   ├── api.ts                    # Client REST ke Supabase Edge Functions (/functions/v1/*)
+│   │   ├── authToken.ts              # Cache sinkron access token untuk media URL
+│   │   ├── useAuthMedia.ts           # Fetcher terautentikasi + cache blob untuk thumbnail/foto
+│   │   ├── chunkUploader.ts          # Mesin upload resumable per potongan 8 MiB
+│   │   ├── qr.ts                     # Render canvas & ekspor PNG kode QR
+│   │   ├── format.ts                 # Utilitas format ukuran, tanggal, durasi, ekstensi
+│   │   ├── logger.ts                 # Ring buffer logger untuk debugging API
+│   │   └── types.ts
 │   ├── components/
-│   │   ├── AdminLayout.tsx     # Sidebar/topbar admin + guard sesi
-│   │   ├── Modal.tsx
-│   │   ├── Toast.tsx
-│   │   ├── MediaCard.tsx       # Grid/list + kebab menu
-│   │   ├── VideoPlayerModal.tsx
-│   │   ├── ImageLightbox.tsx
-│   │   └── ItemDialogs.tsx     # Rename / Move / Delete confirm
+│   │   ├── AdminLayout.tsx           # Sidebar/topbar admin + guard sesi auth
+│   │   ├── ErrorBoundary.tsx         # Penangkap error render global
+│   │   ├── MediaCard.tsx             # Kartu grid, baris list, dan menu aksi
+│   │   ├── VideoPlayerModal.tsx      # Pemutar video streaming + fallback codec
+│   │   ├── ImageLightbox.tsx         # Pratinjau foto layar penuh + zoom
+│   │   ├── ItemDialogs.tsx           # Modal Rename / Move / Delete item
+│   │   ├── Modal.tsx                 # Komponen modal dasar
+│   │   ├── Toast.tsx                 # Notifikasi toast & spinner
+│   │   └── LogPanel.tsx              # Panel log debug panggilan API
 │   └── pages/
-│       ├── Home.tsx            # Halaman upload publik (QR)
-│       ├── AdminLogin.tsx
+│       ├── Home.tsx                  # Halaman upload publik (QR)
+│       ├── AdminLogin.tsx            # Halaman masuk admin
 │       └── admin/
-│           ├── AdminMedia.tsx
-│           ├── AdminCollections.tsx
-│           └── AdminSettings.tsx
+│           ├── AdminMedia.tsx        # Manajemen media Google Drive
+│           ├── AdminCollections.tsx  # Manajemen sesi acara & generator QR
+│           ├── AdminSettings.tsx     # Konfigurasi Drive OAuth & kebijakan upload
+│           └── AdminDriveCallback.tsx# Handler callback Google OAuth terautentikasi
 └── supabase/
+    ├── config.toml                   # Konfigurasi Edge Functions (verify_jwt admin-media)
     ├── migrations/
-    │   └── 001_init.sql        # Skema + RLS + RPC get_public_settings
+    │   └── 001_init.sql              # Skema tabel, RLS, indeks, & RPC get_public_settings
     └── functions/
-        ├── shared/lib.ts       # Helpers: CORS, token refresh, root containment
-        ├── google-oauth/index.ts
-        ├── upload-session/index.ts
-        ├── upload-complete/index.ts
-        ├── admin-media/index.ts
-        └── admin-settings/index.ts
+        ├── shared/lib.ts             # Helper CORS, ekstraksi folder ID, token refresh, root containment
+        ├── google-oauth/index.ts     # GET /connect, POST & GET /callback
+        ├── upload-session/index.ts   # Inisiasi sesi resumable upload publik
+        ├── upload-complete/index.ts  # Verifikasi & pencatatan file selesai upload
+        ├── admin-media/index.ts      # API manajemen & streaming media admin
+        └── admin-settings/index.ts   # API baca/simpan pengaturan admin
 ```
-
-## 2. Variabel Lingkungan
-
-**Frontend (Cloudflare Pages Build Env):**
-
-| Variabel | Nilai |
-| --- | --- |
-| `VITE_SUPABASE_URL` | URL proyek Supabase (`https://xxx.supabase.co`) — **juga dipakai untuk memanggil Edge Functions** (`https://xxx.supabase.co/functions/*`) |
-| `VITE_SUPABASE_ANON_KEY` | Anon key Supabase |
-
-**Edge Functions (Supabase Secrets — set di dashboard Supabase → Functions → Configuration):**
-
-| Secret | Nilai |
-| --- | --- |
-| `SUPABASE_URL` | URL proyek Supabase |
-| `SUPABASE_SERVICE_ROLE_KEY` | Service role key Supabase |
-| `ALLOWED_ORIGIN` | URL produksi Cloudflare Pages (mis. `https://ukm-media.pages.dev`) |
-| `GOOGLE_CLIENT_ID` | Client ID OAuth Google |
-| `GOOGLE_CLIENT_SECRET` | Client secret OAuth Google |
-| `GOOGLE_REDIRECT_URI` | `https://<domain-pages>/functions/google-oauth/callback` |
 
 ---
 
-## 3. Setup Checklist
+## Variabel Lingkungan
 
-> **📖 Panduan deploy langkah-demi-langkah yang lengkap** (Cloudflare Pages, Supabase,
-> Google OAuth, custom domain, verifikasi, troubleshooting) ada di **[DEPLOY.md](DEPLOY.md)**.
-> Baca DEPLOY.md secara berurutan dari bagian A sampai H — semua langkah detail ada di sana.
+### 1. Frontend (`.env` lokal / Cloudflare Pages Build Env)
 
-Ringkasan cepat:
+| Variabel | Keterangan |
+| --- | --- |
+| `VITE_SUPABASE_URL` | URL proyek Supabase (`https://<project-ref>.supabase.co`). Dipakai juga sebagai basis pemanggilan Edge Functions (`/functions/v1/*`). |
+| `VITE_SUPABASE_ANON_KEY` | Public Anon Key Supabase. |
+| `VITE_FUNCTIONS_BASE` *(opsional)* | Override URL Edge Functions untuk pengembangan lokal (mis. `http://localhost:54321/functions/v1`). |
 
-**A. Google Cloud Console — OAuth & Drive**
-1. Aktifkan **Google Drive API**.
-2. Buat **OAuth Consent Screen** (External) → **Publish** (Published agar refresh token
-   tidak kedaluwarsa setiap 7 hari).
-3. Buat **OAuth Client ID** (Web application) dengan redirect URI
-   `https://<domain-pages>/functions/google-oauth/callback`.
-4. Catat Client ID / Secret.
+### 2. Supabase Edge Functions Secrets
 
-**B. Supabase**
-1. Jalankan `supabase/migrations/001_init.sql` via **SQL Editor**.
-2. Deploy 5 Edge Functions: `google-oauth`, `upload-session`, `upload-complete`,
-   `admin-media`, `admin-settings`.
-3. Set 6 secrets: `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `ALLOWED_ORIGIN`,
-   `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI`.
-4. Buat akun admin.
+Atur melalui **Supabase Dashboard → Edge Functions → Secrets** atau `npx supabase secrets set`:
 
-**C. Cloudflare Pages**
-1. Push ke Git → **Connect to Git** (jangan direct upload — tidak jalankan build).
-2. Build command: `npm run build` · Output: `dist`.
-3. Env: `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`.
-4. Custom domain opsional — lihat **DEPLOY.md bagian F**.
+| Secret | Contoh Nilai | Keterangan |
+| --- | --- | --- |
+| `SUPABASE_URL` | `https://<project-ref>.supabase.co` | URL proyek Supabase |
+| `SUPABASE_SERVICE_ROLE_KEY` | `eyJ...` | Service role key (hanya untuk Edge Functions, jangan dipakai di frontend) |
+| `ALLOWED_ORIGIN` | `https://media.ukm.or.id` | Origin frontend yang diizinkan CORS. Mendukung beberapa origin dipisah koma (mis. tambahkan `,http://localhost:5173` saat pengujian lokal) |
+| `GOOGLE_CLIENT_ID` | `xxx.apps.googleusercontent.com` | OAuth 2.0 Client ID (Web application) dari Google Cloud |
+| `GOOGLE_CLIENT_SECRET` | `GOCSPX-...` | OAuth 2.0 Client Secret |
+| `GOOGLE_REDIRECT_URI` | `https://media.ukm.or.id/admin/settings/drive/callback` | Harus sama persis dengan **Authorized redirect URI** di Google Cloud Console *(path `/functions/google-oauth/callback` juga didukung sebagai alias)* |
 
-### A. Google Cloud Console — OAuth & Drive
+---
 
-1. Buka [console.cloud.google.com](https://console.cloud.google.com) → buat proyek (atau pilih yang ada).
-2. **Aktifkan Google Drive API:** Menu *APIs & Services → Library → cari "Google Drive API" → Aktifkan.
-3. **OAuth Consent Screen** (*APIs & Services → OAuth consent screen*):
-   - Pilih **External**.
-   - Isi nama aplikasi dan email dukungan.
-   - Tambahkan penguji (email akun admin) — atau gunakan **"Publish"** aplikasi.
-   - **Penting:** setelah mengaktifkan, ubah status ke **Published (Dipublikasikan)**.
-     Dengan status *Testing*, refresh token akan kedaluwarsa setiap **7 hari**;
-     status Published menjaga koneksi tetap valid jangka panjang.
-4. **OAuth Client ID:** *APIs & Services → Credentials → Create Credentials → OAuth client ID*.
-   - Tipe aplikasi: **Web application**.
-   - **Authorized redirect URI:** `https://<domain-pages>/functions/google-oauth/callback`
-     (ganti `<domain-pages>` dengan URL Cloudflare Pages Anda, mis. `https://ukm-media.pages.dev/functions/google-oauth/callback`).
-   - Catat **Client ID** dan **Client Secret**.
-5. (Opsional) Buat folder khusus di Drive organisasi; salin **ID folder** dari tautan
-   (bagian setelah `/folder/d/`) untuk diisi di Pengaturan portal nanti.
+## Pengembangan Lokal
 
-### B. Supabase
+**Prasyarat:** Node.js 18+ dan proyek Supabase yang sudah menjalankan migrasi `001_init.sql`.
 
-1. Buat proyek Supabase (free tier cukup).
-2. Jalankan migrasi SQL: **SQL Editor** → buka `supabase/migrations/001_init.sql` → **Run**.
-   Ini membuat tabel `settings`, `collections`, `upload_sessions`, `uploads`
-   dengan RLS aktif pada semua tabel, data seed pengaturan default, dan fungsi
-   `get_public_settings()`.
-3. **Deploy Edge Functions:** buka **Functions** di dashboard, lalu deploy setiap
-   fungsi dari folder `supabase/functions/`:
-   `google-oauth`, `upload-session`, `upload-complete`, `admin-media`, `admin-settings`
-   (gunakan Deno 1.x / **Deno 2** — fungsi ini sudah diverifikasi tipe dengan `deno check`).
-4. **Set Secrets** (Dashboard → Functions → Configuration → Secrets): isi keenam
-   variabel seperti tabel di atas. `ALLOWED_ORIGIN` harus sama persis dengan domain
-   Cloudflare Pages — ini juga dikirim sebagai header `Origin` saat membuat sesi
-   upload sehingga Google Drive mengikat izin CORS ke domain Anda.
-5. **Buat akun admin:** via **Authentication → Invite** atau SQL:
-   ```sql
-   insert into auth.users (email, password.hash)
-   values ('admin@organisasi.id', encode(digest('kata-sandi-kuat', 'sha256'), 'hex'));
-   ```
-   (Atau gunakan dashboard Supabase untuk membuat pengguna dengan email/password.)
-6. (Opsional) Supabase bebas termasuk bandwidth dan basis data; edge functions
-   berjalan di jaringan edge Supabase.
+```bash
+# 1. Instal dependensi
+npm install
 
-### C. Cloudflare Pages
+# 2. Buat file .env di root proyek berisi VITE_SUPABASE_URL dan VITE_SUPABASE_ANON_KEY
 
-1. **Connect Repository:** buat proyek Pages, pilih repository yang berisi
-   folder `ukm-media-portal/`, branch produksi (mis. `main`).
-2. **Build settings:**
-   - Framework preset: **Vite** (atau *None* lalu isi):
-     - Build command: `npm run build`
-     - Output directory: `dist`
-3. **Environment variables:** tambahkan `VITE_SUPABASE_URL` dan
-   `VITE_SUPABASE_ANON_KEY` (lihat tabel di atas).
-4. **Deploy.** `public/_redirects` memastikan route SPA (`/admin/*`) kembal ke
-   `index.html` dengan status 200.
-5. Catat URL Pages (mis. `https://ukm-media.pages.dev`) — isi ke `ALLOWED_ORIGIN`
-   (Supabase secret) dan **Authorized redirect URI** (Google, langkah A4).
+# 3. Jalankan server pengembangan (http://localhost:5173)
+npm run dev
 
-### D. Pengaturan Awal di Aplikasi
+# 4. Build produksi (TypeScript strict check + Vite bundle)
+npm run build
+```
 
-1. Masuk admin di `/admin/login`.
-2. **Pengaturan → Hubungkan** Google Drive (setujui OAuth; token disimpan di
-   `settings` dan diperbarui otomatis — diperbarui 90 detik sebelum kedaluwarsa).
-3. Isi **ID Folder Utama** Drive.
-4. Buat **Kode Akses Upload**, aktifkan **Status Upload Publik**, atur
-   batas ukuran dan ekstensi.
-5. **Sesi Acara → Buat Sesi** (secara otomatis membuat subfolder di folder utama
-   Drive). Klik ikon kode QR per sesi untuk menampilkan/mengunduh PNG kode QR.
-6. Tampilkan kode QR di lokasi acara: peserta memindai → langsung masuk halaman
-   upload dengan kode dan sesi terisi.
+> Untuk pengujian lokal terhadap Edge Functions di Supabase Cloud, pastikan `http://localhost:5173` ikut dimasukkan ke secret `ALLOWED_ORIGIN` (dipisah koma).
 
-## 4. Verifikasi yang Telah Dilakukan
+---
 
-- ✅ `npm run build` (TypeScript strict + Vite) sukses tanpa error/peringatan.
-- ✅ Semua Edge Function lulus `deno check` (Deno 2.9.8).
-- ✅ Migrasi SQL dijalankan dan divalidasi di Postgres (PGlite): tabel, RLS pada
-  semua tabel, 8 policy, seed pengaturan, RPC `get_public_settings()`, constraint
-  unik/CHECK, dan perilaku FK `ON DELETE SET NULL`.
+## Ringkasan Deploy Produksi
 
-## 5. Catatan Keamanan
+Panduan langkah-demi-langkah lengkap tersedia di **[DEPLOY.md](DEPLOY.md)**. Ringkasannya:
 
-- **Zero-server-storage:** byte file hanya bergerak browser → Google Drive.
-- **Root containment:** setiap operasi admin (list/stream/thumb/rename/move/delete)
-  diverifikasi berjalan di dalam `drive_root_folder_id` melalui penelusuran rantai
-  `parents` (maksimal 12 tingkat); item di luar root mengembalikan 404.
-- **RLS:** tabel `uploads` dan `upload_sessions` tidak bisa dibaca publik;
-  `settings` hanya bisa diakses service role via Edge Functions; `collections`
-  hanya mengekspos `id, name, slug` yang aktif kepada publik.
-- Streaming video proksi mengiur header `Range` (206), `Accept-Ranges: bytes`,
-  dan `Cache-Control: private, no-store`.
-- `DELETE /item` wajib konfirmasi `{ confirm: "DELETE" }` dan menghapus
-  folder secara rekursif (terdalam dulu) sebelum file catatan di Supabase.
+1. **Google Cloud Console**
+   - Aktifkan **Google Drive API**.
+   - Atur **OAuth Consent Screen** (External) lalu ubah status ke **Published** agar *refresh token* tidak kedaluwarsa setiap 7 hari.
+   - Buat **OAuth Client ID** tipe *Web application* dengan *Authorized redirect URI*:
+     ```text
+     https://<domain-anda>/admin/settings/drive/callback
+     ```
+
+2. **Supabase (Database, Auth & Edge Functions)**
+   - Jalankan [supabase/migrations/001_init.sql](supabase/migrations/001_init.sql) melalui **SQL Editor**.
+   - Buat akun admin melalui **Authentication → Users → Add user** (nonaktifkan *public signups* di **Authentication → Providers → Email** agar hanya admin yang bisa memiliki akun).
+   - Set seluruh 6 secrets Edge Functions (lihat tabel di atas).
+   - Deploy ke-5 Edge Functions (`admin-media` memakai `--no-verify-jwt` karena streaming `<video src>` mengirim token via query parameter dan divalidasi langsung di dalam fungsi):
+     ```bash
+     npx supabase functions deploy google-oauth
+     npx supabase functions deploy upload-session
+     npx supabase functions deploy upload-complete
+     npx supabase functions deploy admin-settings
+     npx supabase functions deploy admin-media --no-verify-jwt
+     ```
+
+3. **Cloudflare Pages**
+   - Hubungkan repository Git (**Connect to Git**).
+   - **Build command:** `npm run build` · **Output directory:** `dist`.
+   - Tambahkan environment variables `VITE_SUPABASE_URL` dan `VITE_SUPABASE_ANON_KEY`.
+   - File `public/_redirects` memastikan semua route SPA (`/admin/*`) kembali ke `index.html` dengan status `200`.
+
+4. **Konfigurasi Awal di Aplikasi**
+   - Masuk melalui `/admin/login`.
+   - Buka **Pengaturan → Hubungkan** Google Drive, lalu tempel **ID atau URL Folder Utama** Drive, buat **Kode Akses Upload**, dan aktifkan **Status Upload Publik**.
+   - Buka **Sesi Acara → Buat Sesi** lalu unduh **PNG Kode QR** untuk dibagikan di lokasi acara.
+
+---
+
+## Catatan Keamanan
+
+- **Zero-Server-Storage:** File asli peserta langsung mengalir dari browser ke Google Drive tanpa transit di server aplikasi.
+- **Root Containment:** Setiap operasi `admin-media` (list, stream, thumb, rename, move, delete) memverifikasi bahwa item berada di dalam `drive_root_folder_id` melalui penelusuran rantai `parents` (maksimal 12 tingkat) dan memblokir penghapusan folder utama itu sendiri.
+- **OAuth Callback Terautentikasi:** Penukaran kode OAuth melalui `POST /functions/v1/google-oauth/callback` mewajibkan sesi JWT admin yang valid; token Google Drive hanya disimpan di tabel `settings` yang terkunci penuh oleh RLS (`service_role` only).
+- **Row Level Security (RLS):** Aktif pada seluruh tabel (`settings`, `collections`, `upload_sessions`, `uploads`). Tabel `uploads` dan `upload_sessions` tertutup total bagi pengguna publik (`anon`), sementara `collections` hanya mengizinkan `anon` membaca baris yang aktif (`is_active = true`). Pastikan pendaftaran publik (*Allow new users to sign up*) dinonaktifkan di Supabase Auth karena seluruh pengguna terautentikasi diperlakukan sebagai admin.
+- **Streaming Aman:** Endpoint streaming video meneruskan header `Range` (`206 Partial Content`), `Accept-Ranges: bytes`, dan `Cache-Control: private, no-store`. Penghapusan item mewajibkan konfirmasi `{ "confirm": "DELETE" }` dan menghapus folder secara rekursif (terdalam lebih dulu) sebelum membersihkan catatan metadata di database.
+
+---
+
+## Lisensi
+
+Proyek ini dibuat untuk kebutuhan internal dan dokumentasi acara UKM. Silakan sesuaikan lisensi sesuai kebijakan organisasi Anda sebelum publikasi.
