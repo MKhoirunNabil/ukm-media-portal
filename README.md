@@ -78,7 +78,6 @@ ukm-media-portal/
 │   │   ├── chunkUploader.ts          # Mesin upload resumable per potongan 8 MiB
 │   │   ├── qr.ts                     # Render canvas & ekspor PNG kode QR
 │   │   ├── format.ts                 # Utilitas format ukuran, tanggal, durasi, ekstensi
-│   │   ├── logger.ts                 # Ring buffer logger untuk debugging API
 │   │   └── types.ts
 │   ├── components/
 │   │   ├── AdminLayout.tsx           # Sidebar/topbar admin + guard sesi auth
@@ -88,8 +87,7 @@ ukm-media-portal/
 │   │   ├── ImageLightbox.tsx         # Pratinjau foto layar penuh + zoom
 │   │   ├── ItemDialogs.tsx           # Modal Rename / Move / Delete item
 │   │   ├── Modal.tsx                 # Komponen modal dasar
-│   │   ├── Toast.tsx                 # Notifikasi toast & spinner
-│   │   └── LogPanel.tsx              # Panel log debug panggilan API
+│   │   └── Toast.tsx                 # Notifikasi toast & spinner
 │   └── pages/
 │       ├── Home.tsx                  # Halaman upload publik (QR)
 │       ├── AdminLogin.tsx            # Halaman masuk admin
