@@ -16,7 +16,10 @@ import type { MediaItem } from '../lib/types'
 interface Props {
   item: MediaItem | null
   onClose: () => void
-  onDownload: (item: MediaItem) => void
+  onDownload?: (item: MediaItem) => void
+  getStreamUrl?: (fileId: string) => string
+  allowDownload?: boolean
+  showDriveLink?: boolean
 }
 
 const SPEEDS = ['0.5', '1', '1.5', '2']
@@ -26,7 +29,14 @@ const SPEEDS = ['0.5', '1', '1.5', '2']
  * If the browser cannot decode the codec, shows an honest fallback triad:
  * explanation + "Buka di Google Drive" + "Download Asli" + "Coba Lagi".
  */
-export function VideoPlayerModal({ item, onClose, onDownload }: Props) {
+export function VideoPlayerModal({
+  item,
+  onClose,
+  onDownload,
+  getStreamUrl = adminStreamUrl,
+  allowDownload = true,
+  showDriveLink = true,
+}: Props) {
   const videoRef = useRef<HTMLVideoElement>(null)
   const [speed, setSpeed] = useState('1')
   const [muted, setMuted] = useState(false)
@@ -66,8 +76,9 @@ export function VideoPlayerModal({ item, onClose, onDownload }: Props) {
         <div className="overflow-hidden rounded-md border border-zinc-200 bg-zinc-950">
           <video
             ref={videoRef}
-            src={adminStreamUrl(item.id)}
+            src={getStreamUrl(item.id)}
             controls
+            controlsList={allowDownload ? undefined : 'nodownload'}
             playsInline
             className="block max-h-[60vh] w-full bg-zinc-950"
             onLoadedMetadata={(e) => {
@@ -92,25 +103,23 @@ export function VideoPlayerModal({ item, onClose, onDownload }: Props) {
                 bawaan. File asli tetap aman di Google Drive.
               </p>
               <div className="mt-1 flex flex-wrap items-center justify-center gap-2">
-                <a
-                  href={item.webViewLink || '#'}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="btn-secondary"
-                  onClick={(e) => {
-                    if (!item.webViewLink) {
-                      e.preventDefault()
-                      return
-                    }
-                  }}
-                >
-                  <ExternalLink className="h-4 w-4" />
-                  Buka di Google Drive
-                </a>
-                <button onClick={() => onDownload(item)} className="btn-primary">
-                  <Download className="h-4 w-4" />
-                  Download Asli
-                </button>
+                {showDriveLink && item.webViewLink && (
+                  <a
+                    href={item.webViewLink}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="btn-secondary"
+                  >
+                    <ExternalLink className="h-4 w-4" />
+                    Buka di Google Drive
+                  </a>
+                )}
+                {allowDownload && onDownload && (
+                  <button onClick={() => onDownload(item)} className="btn-primary">
+                    <Download className="h-4 w-4" />
+                    Download Asli
+                  </button>
+                )}
                 <button
                   onClick={() => {
                     const video = videoRef.current
@@ -148,6 +157,16 @@ export function VideoPlayerModal({ item, onClose, onDownload }: Props) {
           </div>
 
           <div className="flex items-center gap-1">
+            {allowDownload && onDownload && (
+              <button
+                onClick={() => onDownload(item)}
+                className="btn-ghost min-h-[36px] px-2.5"
+                aria-label="Download video asli"
+                title="Download Asli"
+              >
+                <Download className="h-4 w-4" />
+              </button>
+            )}
             <button
               onClick={() => {
                 const video = videoRef.current

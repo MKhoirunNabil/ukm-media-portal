@@ -37,6 +37,8 @@ Deno.serve({ port: Number(Deno.env.get('PORT') ?? 8000) }, async (req: Request) 
         upload_enabled: settings.upload_enabled === 'true',
         max_file_size_mb: settings.max_file_size_mb,
         allowed_extensions: settings.allowed_extensions,
+        gallery_enabled: settings.gallery_enabled === 'true',
+        gallery_allow_download: settings.gallery_allow_download === 'true',
       });
     }
 
@@ -56,6 +58,12 @@ Deno.serve({ port: Number(Deno.env.get('PORT') ?? 8000) }, async (req: Request) 
       }
       if (typeof body.upload_enabled === 'boolean') {
         updates.push(['upload_enabled', body.upload_enabled ? 'true' : 'false']);
+      }
+      if (typeof body.gallery_enabled === 'boolean') {
+        updates.push(['gallery_enabled', body.gallery_enabled ? 'true' : 'false']);
+      }
+      if (typeof body.gallery_allow_download === 'boolean') {
+        updates.push(['gallery_allow_download', body.gallery_allow_download ? 'true' : 'false']);
       }
       if (typeof body.max_file_size_mb === 'string' || typeof body.max_file_size_mb === 'number') {
         const mb = Number(body.max_file_size_mb);
@@ -87,6 +95,8 @@ Deno.serve({ port: Number(Deno.env.get('PORT') ?? 8000) }, async (req: Request) 
         upload_enabled: settings.upload_enabled === 'true',
         max_file_size_mb: settings.max_file_size_mb,
         allowed_extensions: settings.allowed_extensions,
+        gallery_enabled: settings.gallery_enabled === 'true',
+        gallery_allow_download: settings.gallery_allow_download === 'true',
       });
     }
 

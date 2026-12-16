@@ -5,26 +5,30 @@ const blobCache = new Map<string, string>()
 
 /**
  * Mengambil gambar/thumbnail terproteksi menggunakan header Authorization + apikey
- * agar tetap berjalan meskipun Supabase gateway mengaktifkan verify_jwt.
+ * (untuk admin) atau X-Gallery-Token (untuk galeri publik) dengan cache blob.
  */
-export function useAuthMediaUrl(url: string | null): {
+export function useAuthMediaUrl(
+  url: string | null,
+  galleryToken?: string,
+): {
   src: string | null
   loading: boolean
   error: boolean
 } {
-  const [src, setSrc] = useState<string | null>(() => (url ? blobCache.get(url) ?? null : null))
-  const [loading, setLoading] = useState<boolean>(() => Boolean(url && !blobCache.has(url)))
+  const cacheKey = url ? `${galleryToken ? 'pub' : 'adm'}:${url}` : null
+  const [src, setSrc] = useState<string | null>(() => (cacheKey ? blobCache.get(cacheKey) ?? null : null))
+  const [loading, setLoading] = useState<boolean>(() => Boolean(cacheKey && !blobCache.has(cacheKey)))
   const [error, setError] = useState(false)
 
   useEffect(() => {
-    if (!url) {
+    if (!url || !cacheKey) {
       setSrc(null)
       setLoading(false)
       setError(false)
       return
     }
 
-    const cached = blobCache.get(url)
+    const cached = blobCache.get(cacheKey)
     if (cached) {
       setSrc(cached)
       setLoading(false)
@@ -38,21 +42,24 @@ export function useAuthMediaUrl(url: string | null): {
 
     ;(async () => {
       try {
-        const { data } = await supabase.auth.getSession()
-        const token = data.session?.access_token
         const headers: Record<string, string> = {
           apikey: import.meta.env.VITE_SUPABASE_ANON_KEY ?? '',
         }
-        if (token) headers.Authorization = `Bearer ${token}`
+        if (galleryToken) {
+          headers['X-Gallery-Token'] = galleryToken
+        } else {
+          const { data } = await supabase.auth.getSession()
+          const token = data.session?.access_token
+          if (token) headers.Authorization = `Bearer ${token}`
+        }
 
-        // Strip query token when sending via Authorization header.
         const cleanUrl = url.split('?')[0]
         const res = await fetch(cleanUrl, { headers })
         if (!res.ok) throw new Error(`HTTP ${res.status}`)
         const blob = await res.blob()
         if (cancelled) return
         const objectUrl = URL.createObjectURL(blob)
-        blobCache.set(url, objectUrl)
+        blobCache.set(cacheKey, objectUrl)
         setSrc(objectUrl)
         setLoading(false)
       } catch {
@@ -66,7 +73,7 @@ export function useAuthMediaUrl(url: string | null): {
     return () => {
       cancelled = true
     }
-  }, [url])
+  }, [url, cacheKey, galleryToken])
 
   return { src, loading, error }
 }

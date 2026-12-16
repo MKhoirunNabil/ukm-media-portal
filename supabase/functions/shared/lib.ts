@@ -82,7 +82,7 @@ export function cors(req: Request, res: Response): Response {
   res.headers.set('Access-Control-Allow-Methods', 'GET, POST, PATCH, PUT, DELETE, OPTIONS');
   res.headers.set(
     'Access-Control-Allow-Headers',
-    'Content-Type, Authorization, apikey, Range, X-Requested-With',
+    'Content-Type, Authorization, apikey, Range, X-Requested-With, X-Gallery-Token',
   );
   res.headers.set('Access-Control-Max-Age', '86400');
   return res;
@@ -156,6 +156,8 @@ export type Settings = {
   upload_enabled: string;
   max_file_size_mb: string;
   allowed_extensions: string;
+  gallery_enabled: string;
+  gallery_allow_download: string;
 };
 
 const SETTING_KEYS = [
@@ -167,6 +169,8 @@ const SETTING_KEYS = [
   'upload_enabled',
   'max_file_size_mb',
   'allowed_extensions',
+  'gallery_enabled',
+  'gallery_allow_download',
 ] as const;
 
 export function extractDriveFolderId(raw: string): string {
@@ -197,6 +201,8 @@ export async function getSettings(): Promise<Settings> {
     upload_enabled: map.get('upload_enabled') ?? 'false',
     max_file_size_mb: map.get('max_file_size_mb') ?? '10240',
     allowed_extensions: map.get('allowed_extensions') ?? 'mp4,mov,mkv,webm,avi,m4v,jpg,jpeg,png,webp,gif',
+    gallery_enabled: map.get('gallery_enabled') ?? 'false',
+    gallery_allow_download: map.get('gallery_allow_download') ?? 'false',
   };
 }
 
@@ -424,4 +430,90 @@ export async function verifySupabaseJwt(authHeader: string | null): Promise<stri
   if (!res.ok) return null;
   const data = await res.json();
   return data?.id ?? null;
+}
+
+// ---------------------------------------------------------------------------
+// Signed gallery session tokens (HMAC-SHA256)
+// ---------------------------------------------------------------------------
+
+function toBase64Url(bytes: Uint8Array): string {
+  let binary = '';
+  for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+function fromBase64Url(input: string): Uint8Array {
+  const padded = input.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((input.length + 3) % 4);
+  const binary = atob(padded);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return bytes;
+}
+
+async function sha256Hex(text: string): Promise<string> {
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+  return Array.from(new Uint8Array(buf))
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+}
+
+async function getGalleryHmacKey(): Promise<CryptoKey> {
+  const env = getEnv();
+  const secret = Deno.env.get('GALLERY_TOKEN_SECRET') || env.SUPABASE_SERVICE_ROLE_KEY;
+  return crypto.subtle.importKey(
+    'raw',
+    new TextEncoder().encode(`ukm-gallery:${secret}`),
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    ['sign', 'verify'],
+  );
+}
+
+/**
+ * Menerbitkan token sesi galeri sementara (default 2 jam) yang terikat pada
+ * hash `upload_code` saat ini. Jika admin mengganti kode akses, semua token
+ * lama otomatis tidak berlaku.
+ */
+export async function signGalleryToken(
+  uploadCode: string,
+  ttlSeconds = 7200,
+): Promise<{ token: string; expiresAt: string }> {
+  const exp = Math.floor(Date.now() / 1000) + ttlSeconds;
+  const h = (await sha256Hex(uploadCode.trim())).slice(0, 16);
+  const payload = toBase64Url(new TextEncoder().encode(JSON.stringify({ exp, h })));
+  const key = await getGalleryHmacKey();
+  const sig = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(payload));
+  return {
+    token: `${payload}.${toBase64Url(new Uint8Array(sig))}`,
+    expiresAt: new Date(exp * 1000).toISOString(),
+  };
+}
+
+export async function verifyGalleryToken(
+  token: string | null,
+  currentUploadCode: string,
+): Promise<boolean> {
+  if (!token || !currentUploadCode.trim()) return false;
+  const parts = token.split('.');
+  if (parts.length !== 2) return false;
+  const [payloadB64, sigB64] = parts;
+  try {
+    const key = await getGalleryHmacKey();
+    const ok = await crypto.subtle.verify(
+      'HMAC',
+      key,
+      fromBase64Url(sigB64),
+      new TextEncoder().encode(payloadB64),
+    );
+    if (!ok) return false;
+    const payload = JSON.parse(new TextDecoder().decode(fromBase64Url(payloadB64))) as {
+      exp?: number;
+      h?: string;
+    };
+    if (!payload.exp || payload.exp < Math.floor(Date.now() / 1000)) return false;
+    const expectedH = (await sha256Hex(currentUploadCode.trim())).slice(0, 16);
+    return payload.h === expectedH;
+  } catch {
+    return false;
+  }
 }

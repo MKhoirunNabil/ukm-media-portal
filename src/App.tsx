@@ -2,6 +2,7 @@ import { Routes, Route, Navigate } from 'react-router-dom'
 import { ToastProvider } from './components/Toast'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import Home from './pages/Home'
+import Gallery from './pages/Gallery'
 import AdminLogin from './pages/AdminLogin'
 import AdminMedia from './pages/admin/AdminMedia'
 import AdminCollections from './pages/admin/AdminCollections'
@@ -15,6 +16,7 @@ export default function App() {
     <ToastProvider>
       <Routes>
         <Route path="/" element={<Home />} />
+        <Route path="/gallery" element={<Gallery />} />
         <Route path="/admin/login" element={<AdminLogin />} />
         <Route
           path="/admin/media"

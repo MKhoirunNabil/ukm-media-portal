@@ -158,20 +158,83 @@ export async function fetchPublicSettings() {
   // render the public form; they are intentionally non-sensitive.
   const { data, error } = await supabase.rpc('get_public_settings')
   if (error) throw new ApiError(error.message || 'Gagal memuat konfigurasi upload.', 0)
-  // Normalisasi: RPC bisa mengembalikan null/field yang hilang (misal migrasi
-  // belum jalan). Agar .split() di halaman tidak crash, pastikan nilai selalu
-  // bertipe lengkap dengan default yang aman.
-  const d = (data ?? {}) as Partial<{
+  // PostgreSQL `returns table (...)` mengembalikan array 1 baris ([{ ... }]),
+  // bukan objek tunggal. Ambil elemen pertama jika berupa array.
+  const raw = Array.isArray(data) ? data[0] : data
+  const d = (raw ?? {}) as Partial<{
     upload_enabled: boolean
     allowed_extensions: string
     max_file_size_mb: number
+    gallery_enabled: boolean
+    gallery_allow_download: boolean
   }>
   return {
     upload_enabled: d.upload_enabled ?? true,
     allowed_extensions:
       d.allowed_extensions ?? 'mp4,mov,mkv,webm,avi,m4v,jpg,jpeg,png,webp,gif',
     max_file_size_mb: Number(d.max_file_size_mb) || 10240,
+    gallery_enabled: d.gallery_enabled ?? false,
+    gallery_allow_download: d.gallery_allow_download ?? false,
   }
+}
+
+// ---------------------------------------------------------------------------
+// Public gallery endpoints (read-only, gated by shared access code)
+// ---------------------------------------------------------------------------
+
+export async function authenticatePublicGallery(code: string): Promise<{
+  token: string
+  expires_at: string
+  allow_download: boolean
+}> {
+  return callFunction(
+    'public-media',
+    '/auth',
+    { method: 'POST', body: JSON.stringify({ code }) },
+    false,
+  )
+}
+
+export async function getPublicMediaList(
+  galleryToken: string,
+  params: {
+    folderId?: string
+    search?: string
+    type?: string
+    sort?: string
+    pageToken?: string
+  },
+): Promise<ListMediaResponse & { allow_download: boolean }> {
+  const q = new URLSearchParams()
+  if (params.folderId) q.set('folderId', params.folderId)
+  if (params.search) q.set('search', params.search)
+  if (params.type) q.set('type', params.type)
+  if (params.sort) q.set('sort', params.sort)
+  if (params.pageToken) q.set('pageToken', params.pageToken)
+  const query = q.toString()
+  return callFunction<ListMediaResponse & { allow_download: boolean }>(
+    'public-media',
+    `/list${query ? `?${query}` : ''}`,
+    { headers: { 'X-Gallery-Token': galleryToken } },
+    false,
+  )
+}
+
+export function publicStreamUrl(fileId: string, galleryToken: string, download = false): string {
+  const params = new URLSearchParams({
+    apikey: import.meta.env.VITE_SUPABASE_ANON_KEY ?? '',
+    token: galleryToken,
+  })
+  if (download) params.set('download', '1')
+  return `${functionsBase()}/public-media/stream/${encodeURIComponent(fileId)}?${params.toString()}`
+}
+
+export function publicThumbUrl(fileId: string, galleryToken: string): string {
+  const params = new URLSearchParams({
+    apikey: import.meta.env.VITE_SUPABASE_ANON_KEY ?? '',
+    token: galleryToken,
+  })
+  return `${functionsBase()}/public-media/thumb/${encodeURIComponent(fileId)}?${params.toString()}`
 }
 
 // ---------------------------------------------------------------------------

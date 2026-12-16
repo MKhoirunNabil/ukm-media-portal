@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { UploadCloud, X, CheckCircle2, AlertTriangle, FileVideo, FileImage, Loader2, FolderOpen } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { UploadCloud, X, CheckCircle2, AlertTriangle, FileVideo, FileImage, Loader2, FolderOpen, Images } from 'lucide-react'
 import { fetchActiveCollections, fetchPublicSettings, createUploadSession } from '../lib/api'
 import { formatBytes, isImageFile, isVideoFile, sanitizeFilename } from '../lib/format'
 import { runUploadQueue, type UploadEngineStatus } from '../lib/chunkUploader'
@@ -16,6 +17,7 @@ interface UploadFile {
 export default function Home() {
   const toast = useToast()
   const [uploadEnabled, setUploadEnabled] = useState<boolean | null>(null)
+  const [galleryEnabled, setGalleryEnabled] = useState(false)
   const [allowedExt, setAllowedExt] = useState('mp4,mov,mkv,webm,avi,m4v,jpg,jpeg,png,webp,gif')
   const [maxSizeMb, setMaxSizeMb] = useState(10240)
   const [collections, setCollections] = useState<{ id: string; name: string; slug: string }[]>([])
@@ -53,6 +55,7 @@ export default function Home() {
       .then((settings) => {
         if (cancelled) return
         setUploadEnabled(settings.upload_enabled)
+        setGalleryEnabled(settings.gallery_enabled)
         setAllowedExt(settings.allowed_extensions)
         setMaxSizeMb(settings.max_file_size_mb)
       })
@@ -204,16 +207,34 @@ export default function Home() {
   const activeCount = queue.filter((q) => q.status === 'uploading').length
   const anyUploading = activeCount > 0
 
+  const galleryHref = useMemo(() => {
+    const params = new URLSearchParams()
+    const currentCode = code || codeInput.trim()
+    if (currentCode) params.set('code', currentCode)
+    const selectedCol = collections.find((c) => c.id === collectionId)
+    if (selectedCol?.slug) params.set('collection', selectedCol.slug)
+    const qs = params.toString()
+    return qs ? `/gallery?${qs}` : '/gallery'
+  }, [code, codeInput, collections, collectionId])
+
   return (
     <div className="min-h-screen bg-zinc-50">
       <div className="mx-auto flex min-h-screen max-w-lg flex-col px-4 py-8 sm:px-6">
-        <header className="mb-6">
-          <h1 className="text-xl font-semibold tracking-tight text-zinc-900">
-            Unggah Foto &amp; Video Acara
-          </h1>
-          <p className="mt-1 text-sm text-zinc-500">
-            File dikirim langsung ke folder acara di Google Drive.
-          </p>
+        <header className="mb-6 flex items-start justify-between gap-3">
+          <div>
+            <h1 className="text-xl font-semibold tracking-tight text-zinc-900">
+              Unggah Foto &amp; Video Acara
+            </h1>
+            <p className="mt-1 text-sm text-zinc-500">
+              File dikirim langsung ke folder acara di Google Drive.
+            </p>
+          </div>
+          {galleryEnabled && (
+            <Link to={galleryHref} className="btn-secondary shrink-0 whitespace-nowrap">
+              <Images className="h-4 w-4" />
+              Galeri
+            </Link>
+          )}
         </header>
 
         {uploadEnabled === null ? (
@@ -254,23 +275,37 @@ export default function Home() {
                   </button>
                 </div>
               ) : (
-                <input
-                  id="code"
-                  type="text"
-                  inputMode="text"
-                  autoCapitalize="none"
-                  autoComplete="off"
-                  className="input font-mono"
-                  placeholder="Scan kode QR atau masukkan kode akses"
-                  value={codeInput}
-                  onChange={(e) => setCodeInput(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' && codeInput.trim()) {
-                      setCode(codeInput.trim())
-                    }
-                  }}
-                  maxLength={64}
-                />
+                <div className="flex gap-2">
+                  <input
+                    id="code"
+                    type="text"
+                    inputMode="text"
+                    autoCapitalize="none"
+                    autoComplete="off"
+                    className="input font-mono"
+                    placeholder="Scan kode QR atau masukkan kode akses"
+                    value={codeInput}
+                    onChange={(e) => setCodeInput(e.target.value)}
+                    onBlur={() => {
+                      if (codeInput.trim()) setCode(codeInput.trim())
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && codeInput.trim()) {
+                        setCode(codeInput.trim())
+                      }
+                    }}
+                    maxLength={64}
+                  />
+                  {codeInput.trim() && (
+                    <button
+                      type="button"
+                      onClick={() => setCode(codeInput.trim())}
+                      className="btn-secondary shrink-0 whitespace-nowrap"
+                    >
+                      Terapkan
+                    </button>
+                  )}
+                </div>
               )}
               {!code && (
                 <p className="mt-2 text-xs text-zinc-400">

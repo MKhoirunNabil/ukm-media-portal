@@ -9,6 +9,9 @@ import {
   Power,
   HardDrive,
   FileArchive,
+  Images,
+  Download,
+  ExternalLink,
 } from 'lucide-react'
 import {
   getAdminSettings,
@@ -31,6 +34,8 @@ export default function AdminSettings() {
   const [rootFolderId, setRootFolderId] = useState('')
   const [uploadCode, setUploadCode] = useState('')
   const [uploadEnabled, setUploadEnabled] = useState(false)
+  const [galleryEnabled, setGalleryEnabled] = useState(false)
+  const [galleryAllowDownload, setGalleryAllowDownload] = useState(false)
   const [maxFileSizeMb, setMaxFileSizeMb] = useState('10240')
   const [allowedExtensions, setAllowedExtensions] = useState('')
 
@@ -39,6 +44,8 @@ export default function AdminSettings() {
     setRootFolderId(s.drive_root_folder_id)
     setUploadCode(s.upload_code)
     setUploadEnabled(s.upload_enabled)
+    setGalleryEnabled(Boolean(s.gallery_enabled))
+    setGalleryAllowDownload(Boolean(s.gallery_allow_download))
     setMaxFileSizeMb(s.max_file_size_mb)
     setAllowedExtensions(s.allowed_extensions)
   }
@@ -110,6 +117,8 @@ export default function AdminSettings() {
         drive_root_folder_id: cleanedFolderId,
         upload_code: uploadCode.trim(),
         upload_enabled: uploadEnabled,
+        gallery_enabled: galleryEnabled,
+        gallery_allow_download: galleryAllowDownload,
         max_file_size_mb: maxFileSizeMb,
         allowed_extensions: allowedExtensions,
       })
@@ -269,6 +278,96 @@ export default function AdminSettings() {
               <button onClick={handleSave} disabled={saving} className="btn-primary">
                 {saving ? <Spinner className="h-4 w-4" /> : <Save className="h-4 w-4" />}
                 Simpan Pengaturan
+              </button>
+            </div>
+          </div>
+        </section>
+
+        {/* Public Gallery */}
+        <section className="surface p-5">
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <h2 className="text-sm font-semibold text-zinc-900">Galeri &amp; Pemutar Media Publik</h2>
+              <p className="mt-0.5 text-xs text-zinc-500">
+                Memakai Kode Akses yang sama. Pengunjung dapat melihat foto &amp; memutar video di halaman galeri.
+              </p>
+            </div>
+            <a
+              href="/gallery"
+              target="_blank"
+              rel="noreferrer"
+              className="btn-secondary shrink-0 whitespace-nowrap"
+            >
+              <ExternalLink className="h-4 w-4" />
+              Buka Galeri
+            </a>
+          </div>
+
+          <div className="mt-4 space-y-4">
+            <div className="flex items-center justify-between gap-4">
+              <div className="flex items-center gap-2.5">
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-zinc-100 text-zinc-600">
+                  <Images className="h-4 w-4" />
+                </span>
+                <div>
+                  <p className="text-sm font-medium text-zinc-800">Status Galeri Publik</p>
+                  <p className="text-xs text-zinc-500">
+                    Aktifkan agar peserta dapat melihat foto &amp; memutar video dengan kode akses.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={galleryEnabled}
+                aria-label="Status galeri publik"
+                onClick={() => setGalleryEnabled((v) => !v)}
+                className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors ${
+                  galleryEnabled ? 'bg-emerald-600' : 'bg-zinc-300'
+                }`}
+              >
+                <span
+                  className={`pointer-events-none block h-5 w-5 rounded-full bg-white shadow-sm transition-transform ${
+                    galleryEnabled ? 'translate-x-[22px]' : 'translate-x-0.5'
+                  }`}
+                />
+              </button>
+            </div>
+
+            <div className="flex items-center justify-between gap-4">
+              <div className="flex items-center gap-2.5">
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-zinc-100 text-zinc-600">
+                  <Download className="h-4 w-4" />
+                </span>
+                <div>
+                  <p className="text-sm font-medium text-zinc-800">Izinkan Download Publik</p>
+                  <p className="text-xs text-zinc-500">
+                    Jika dimatikan, pengunjung hanya bisa melihat foto &amp; menonton video tanpa tombol download.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={galleryAllowDownload}
+                aria-label="Izinkan download publik"
+                onClick={() => setGalleryAllowDownload((v) => !v)}
+                className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors ${
+                  galleryAllowDownload ? 'bg-emerald-600' : 'bg-zinc-300'
+                }`}
+              >
+                <span
+                  className={`pointer-events-none block h-5 w-5 rounded-full bg-white shadow-sm transition-transform ${
+                    galleryAllowDownload ? 'translate-x-[22px]' : 'translate-x-0.5'
+                  }`}
+                />
+              </button>
+            </div>
+
+            <div className="flex justify-end border-t border-zinc-100 pt-4">
+              <button type="button" onClick={handleSave} disabled={saving} className="btn-primary">
+                {saving ? <Spinner className="h-4 w-4" /> : <Save className="h-4 w-4" />}
+                Simpan Pengaturan Galeri
               </button>
             </div>
           </div>

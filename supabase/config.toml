@@ -4,3 +4,8 @@
 # request <video> yang tidak bisa mengirim header Authorization.
 [functions.admin-media]
 verify_jwt = false
+
+# public-media adalah galeri read-only publik yang memverifikasi token sesi
+# galeri bertanda tangan HMAC (dari kode akses), bukan JWT Supabase Auth.
+[functions.public-media]
+verify_jwt = false

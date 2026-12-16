@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { X, ChevronLeft, ChevronRight, ZoomIn, ZoomOut, Maximize, ImageIcon } from 'lucide-react'
+import { X, ChevronLeft, ChevronRight, ZoomIn, ZoomOut, Maximize, ImageIcon, Download } from 'lucide-react'
 import { adminThumbUrl, adminStreamUrl } from '../lib/api'
 import { useAuthMediaUrl } from '../lib/useAuthMedia'
 import type { MediaItem } from '../lib/types'
@@ -10,6 +10,11 @@ interface Props {
   index: number
   onIndexChange: (index: number) => void
   onClose: () => void
+  getThumbUrl?: (fileId: string) => string
+  getStreamUrl?: (fileId: string) => string
+  galleryToken?: string
+  allowDownload?: boolean
+  onDownload?: (item: MediaItem) => void
 }
 
 type FitMode = 'contain' | 'fill'
@@ -18,7 +23,17 @@ type FitMode = 'contain' | 'fill'
  * Image lightbox with zoom and fit controls, plus Previous/Next
  * navigation across images in the current folder.
  */
-export function ImageLightbox({ items, index, onIndexChange, onClose }: Props) {
+export function ImageLightbox({
+  items,
+  index,
+  onIndexChange,
+  onClose,
+  getThumbUrl = adminThumbUrl,
+  getStreamUrl = adminStreamUrl,
+  galleryToken,
+  allowDownload = false,
+  onDownload,
+}: Props) {
   const [zoom, setZoom] = useState(1)
   const [fit, setFit] = useState<FitMode>('contain')
 
@@ -27,9 +42,9 @@ export function ImageLightbox({ items, index, onIndexChange, onClose }: Props) {
   const imageIndex = imageItems.findIndex((i) => i.id === item?.id)
 
   // Ambil gambar lewat fetch terautentikasi (full stream agar tajam & real-time).
-  const targetUrl = item ? (zoom > 1 ? adminStreamUrl(item.id) : adminThumbUrl(item.id)) : null
-  const primary = useAuthMediaUrl(targetUrl)
-  const fallback = useAuthMediaUrl(primary.error && item ? adminStreamUrl(item.id) : null)
+  const targetUrl = item ? (zoom > 1 ? getStreamUrl(item.id) : getThumbUrl(item.id)) : null
+  const primary = useAuthMediaUrl(targetUrl, galleryToken)
+  const fallback = useAuthMediaUrl(primary.error && item ? getStreamUrl(item.id) : null, galleryToken)
   const resolvedSrc = primary.src ?? fallback.src
   const loading = primary.loading || (primary.error && fallback.loading)
 
@@ -78,6 +93,16 @@ export function ImageLightbox({ items, index, onIndexChange, onClose }: Props) {
           </p>
         </div>
         <div className="flex items-center gap-1">
+          {allowDownload && onDownload && (
+            <button
+              onClick={() => onDownload(item)}
+              className="rounded p-2 text-zinc-300 transition-colors hover:bg-zinc-800"
+              aria-label="Download foto asli"
+              title="Download Asli"
+            >
+              <Download className="h-4 w-4" />
+            </button>
+          )}
           <button
             onClick={() => setZoom((z) => Math.max(1, +(z - 0.5).toFixed(2)))}
             className="rounded p-2 text-zinc-300 transition-colors hover:bg-zinc-800"

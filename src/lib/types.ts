@@ -64,4 +64,6 @@ export interface AdminSettings {
   upload_enabled: boolean
   max_file_size_mb: string
   allowed_extensions: string
+  gallery_enabled: boolean
+  gallery_allow_download: boolean
 }
