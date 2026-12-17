@@ -1,11 +1,9 @@
 /**
- * API client — thin wrapper around the Supabase Edge Functions.
- * All requests carry CORS-friendly JSON and propagate error messages from
- * the functions (which are written in Bahasa Indonesia).
+ * API client — berkomunikasi dengan Cloudflare Pages Functions (`/api/*`)
+ * pada origin yang sama (tanpa Supabase, tanpa batas egress).
  */
 
-import { supabase } from './supabase'
-import { getAuthToken } from './authToken'
+import { clearAuthToken, getAuthToken, setAuthToken } from './authToken'
 import type {
   AdminSettings,
   ListMediaResponse,
@@ -13,31 +11,9 @@ import type {
   UploadReceipt,
 } from './types'
 
-/**
- * Basis URL untuk memanggil Supabase Edge Functions.
- *
- * PENTING: Edge Functions harus dipanggil ke **Supabase origin**
- * (`https://xxx.supabase.co/functions/v1/...`), bukan ke origin Cloudflare Pages
- * dan wajib menyertakan prefix `/v1`.
- * Jika dipanggil ke origin Pages, request akan ditangkap oleh `_redirects`
- * (`/* /index.html 200`) dan kembalikan HTML — bukan JSON fungsi.
- *
- * Untuk pengujian lokal, set `VITE_FUNCTIONS_BASE` ke server fungsi lokal
- * (mis. `http://localhost:54321/functions/v1` dari `supabase functions serve`),
- * sehingga panggilan mengarah ke server lokal sementara auth/DB tetap ke Supabase asli.
- * Jika tidak diset, default ke `<VITE_SUPABASE_URL>/functions/v1`.
- */
-function functionsBase(): string {
-  const override = (import.meta.env.VITE_FUNCTIONS_BASE ?? '').trim()
-  if (override) return override.replace(/\/+$/, '')
-  const base = (import.meta.env.VITE_SUPABASE_URL ?? '').trim().replace(/\/+$/, '')
-  if (!base) {
-    throw new ApiError(
-      'VITE_SUPABASE_URL belum dikonfigurasi. Tambahkan variabel lingkungan di Cloudflare Pages.',
-      500,
-    )
-  }
-  return `${base}/functions/v1`
+function apiBase(): string {
+  const override = (import.meta.env.VITE_API_BASE ?? '').trim()
+  return override ? override.replace(/\/+$/, '') : ''
 }
 
 export class ApiError extends Error {
@@ -48,37 +24,31 @@ export class ApiError extends Error {
   }
 }
 
-async function callFunction<T>(
-  functionName: string,
+async function callApi<T>(
   path: string,
   init: RequestInit = {},
   withAuth = false,
 ): Promise<T> {
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
-    // Supabase Edge Functions gateway WAJIB menerima header `apikey`
-    // (anon key) pada setiap request ke /functions/*. Tanpa ini,
-    // gateway menolak dengan 401 "No API key found in request".
-    apikey: import.meta.env.VITE_SUPABASE_ANON_KEY ?? '',
     ...(init.headers as Record<string, string> | undefined),
   }
   if (withAuth) {
-    const { data } = await supabase.auth.getSession()
-    const token = data.session?.access_token
+    const token = getAuthToken()
     if (!token) {
       throw new ApiError('Sesi admin tidak valid. Silakan masuk kembali.', 401)
     }
     headers.Authorization = `Bearer ${token}`
   }
 
-  const url = `${functionsBase()}/${functionName}${path}`
+  const url = `${apiBase()}/api${path}`
 
   let res: Response
   try {
     res = await fetch(url, { ...init, headers })
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err)
-    throw new ApiError(`Koneksi ke fungsi gagal: ${msg}`, 0)
+    throw new ApiError(`Koneksi ke server gagal: ${msg}`, 0)
   }
 
   const text = await res.text()
@@ -90,18 +60,19 @@ async function callFunction<T>(
   }
 
   if (!res.ok) {
+    if (res.status === 401 && withAuth) {
+      clearAuthToken()
+    }
     const message =
-      (data && typeof data === 'object' && 'error' in data
+      data && typeof data === 'object' && 'error' in data
         ? String((data as { error: unknown }).error)
-        : `Permintaan gagal (status ${res.status})`)
+        : `Permintaan gagal (status ${res.status})`
     throw new ApiError(message, res.status)
   }
-  // Respons kosong/null berarti fungsi tidak deployed dengan benar
-  // (mis. Pages mengembalikan index.html). Jangan kembalikan null —
-  // itu menyebabkan crash "Cannot read properties of null".
+
   if (data === null) {
     throw new ApiError(
-      'Respons dari fungsi edge kosong. Pastikan fungsi sudah deployed dengan benar di Supabase.',
+      'Respons server kosong. Pastikan Cloudflare Pages Functions & D1 sudah aktif.',
       502,
     )
   }
@@ -120,9 +91,8 @@ export async function createUploadSession(payload: {
   file_size: number
   uploader_name?: string
 }): Promise<UploadSessionResponse> {
-  return callFunction<UploadSessionResponse>(
-    'upload-session',
-    '/',
+  return callApi<UploadSessionResponse>(
+    '/upload/session',
     { method: 'POST', body: JSON.stringify(payload) },
     false,
   )
@@ -132,42 +102,27 @@ export async function completeUpload(payload: {
   session_identifier: string
   drive_file_id?: string
 }): Promise<{ status: string; receipt?: UploadReceipt }> {
-  return callFunction('upload-complete', '/', {
+  return callApi('/upload/complete', {
     method: 'POST',
     body: JSON.stringify(payload),
   })
 }
 
 export async function fetchActiveCollections() {
-  const { data, error } = await supabase
-    .from('collections')
-    .select('id, name, slug')
-    .eq('is_active', true)
-    .order('created_at', { ascending: true })
-  if (error) {
-    throw new ApiError(
-      error.message || 'Gagal memuat sesi acara. Periksa konfigurasi Supabase.',
-      0,
-    )
-  }
-  return (data ?? []) as { id: string; name: string; slug: string }[]
+  return callApi<{ id: string; name: string; slug: string }[]>('/public/collections')
 }
 
 export async function fetchPublicSettings() {
-  // upload_enabled / allowed_extensions / max_file_size_mb are needed to
-  // render the public form; they are intentionally non-sensitive.
-  const { data, error } = await supabase.rpc('get_public_settings')
-  if (error) throw new ApiError(error.message || 'Gagal memuat konfigurasi upload.', 0)
-  // PostgreSQL `returns table (...)` mengembalikan array 1 baris ([{ ... }]),
-  // bukan objek tunggal. Ambil elemen pertama jika berupa array.
-  const raw = Array.isArray(data) ? data[0] : data
-  const d = (raw ?? {}) as Partial<{
-    upload_enabled: boolean
-    allowed_extensions: string
-    max_file_size_mb: number
-    gallery_enabled: boolean
-    gallery_allow_download: boolean
-  }>
+  const d = await callApi<
+    Partial<{
+      upload_enabled: boolean
+      allowed_extensions: string
+      max_file_size_mb: number
+      gallery_enabled: boolean
+      gallery_allow_download: boolean
+    }>
+  >('/public/settings')
+
   return {
     upload_enabled: d.upload_enabled ?? true,
     allowed_extensions:
@@ -187,9 +142,8 @@ export async function authenticatePublicGallery(code: string): Promise<{
   expires_at: string
   allow_download: boolean
 }> {
-  return callFunction(
-    'public-media',
-    '/auth',
+  return callApi(
+    '/public-media/auth',
     { method: 'POST', body: JSON.stringify({ code }) },
     false,
   )
@@ -212,29 +166,49 @@ export async function getPublicMediaList(
   if (params.sort) q.set('sort', params.sort)
   if (params.pageToken) q.set('pageToken', params.pageToken)
   const query = q.toString()
-  return callFunction<ListMediaResponse & { allow_download: boolean }>(
-    'public-media',
-    `/list${query ? `?${query}` : ''}`,
+  return callApi<ListMediaResponse & { allow_download: boolean }>(
+    `/public-media/list${query ? `?${query}` : ''}`,
     { headers: { 'X-Gallery-Token': galleryToken } },
     false,
   )
 }
 
 export function publicStreamUrl(fileId: string, galleryToken: string, download = false): string {
-  const params = new URLSearchParams({
-    apikey: import.meta.env.VITE_SUPABASE_ANON_KEY ?? '',
-    token: galleryToken,
-  })
+  const params = new URLSearchParams({ token: galleryToken })
   if (download) params.set('download', '1')
-  return `${functionsBase()}/public-media/stream/${encodeURIComponent(fileId)}?${params.toString()}`
+  return `${apiBase()}/api/public-media/stream/${encodeURIComponent(fileId)}?${params.toString()}`
 }
 
 export function publicThumbUrl(fileId: string, galleryToken: string): string {
-  const params = new URLSearchParams({
-    apikey: import.meta.env.VITE_SUPABASE_ANON_KEY ?? '',
-    token: galleryToken,
-  })
-  return `${functionsBase()}/public-media/thumb/${encodeURIComponent(fileId)}?${params.toString()}`
+  const params = new URLSearchParams({ token: galleryToken })
+  return `${apiBase()}/api/public-media/thumb/${encodeURIComponent(fileId)}?${params.toString()}`
+}
+
+// ---------------------------------------------------------------------------
+// Admin Auth
+// ---------------------------------------------------------------------------
+
+export async function adminLogin(email: string, password: string): Promise<void> {
+  const res = await callApi<{ token: string; email: string; expires_at: string }>(
+    '/auth/login',
+    { method: 'POST', body: JSON.stringify({ email, password }) },
+    false,
+  )
+  setAuthToken(res.token)
+}
+
+export async function checkAdminSession(): Promise<boolean> {
+  if (!getAuthToken()) return false
+  try {
+    const res = await callApi<{ authenticated: boolean }>('/auth/me', {}, true)
+    return Boolean(res.authenticated)
+  } catch {
+    return false
+  }
+}
+
+export function adminLogout(): void {
+  clearAuthToken()
 }
 
 // ---------------------------------------------------------------------------
@@ -242,30 +216,27 @@ export function publicThumbUrl(fileId: string, galleryToken: string): string {
 // ---------------------------------------------------------------------------
 
 export async function getAdminSettings(): Promise<AdminSettings> {
-  return callFunction<AdminSettings>('admin-settings', '/', {}, true)
+  return callApi<AdminSettings>('/admin/settings', {}, true)
 }
 
 export async function saveAdminSettings(
   payload: Partial<AdminSettings>,
 ): Promise<Partial<AdminSettings>> {
-  return callFunction<Partial<AdminSettings>>('admin-settings', '/', {
-    method: 'POST',
-    body: JSON.stringify(payload),
-  }, true)
+  return callApi<Partial<AdminSettings>>(
+    '/admin/settings',
+    { method: 'POST', body: JSON.stringify(payload) },
+    true,
+  )
 }
 
 export async function getOAuthConnectUrl(): Promise<{ url: string }> {
-  return callFunction<{ url: string }>('google-oauth', '/connect', {}, true)
+  return callApi<{ url: string }>('/admin/google-oauth/connect', {}, true)
 }
 
 export async function completeOAuthCallback(code: string) {
-  return callFunction<{ connected: boolean; expires_at?: string; has_root_folder: boolean }>(
-    'google-oauth',
-    '/callback',
-    {
-      method: 'POST',
-      body: JSON.stringify({ code }),
-    },
+  return callApi<{ connected: boolean; expires_at?: string; has_root_folder: boolean }>(
+    '/admin/google-oauth/callback',
+    { method: 'POST', body: JSON.stringify({ code }) },
     true,
   )
 }
@@ -282,87 +253,75 @@ export function getAdminMediaList(params: {
   if (params.type) q.set('type', params.type)
   if (params.sort) q.set('sort', params.sort)
   if (params.pageToken) q.set('pageToken', params.pageToken)
-  return callFunction<ListMediaResponse>(
-    'admin-media',
-    `/list?${q.toString()}`,
-    {},
+  return callApi<ListMediaResponse>(`/admin/media/list?${q.toString()}`, {}, true)
+}
+
+export function adminStreamUrl(fileId: string, download = false): string {
+  const params = new URLSearchParams()
+  const token = getAuthToken()
+  if (token) params.set('token', token)
+  if (download) params.set('download', '1')
+  return `${apiBase()}/api/admin/media/stream/${encodeURIComponent(fileId)}?${params.toString()}`
+}
+
+export function adminThumbUrl(fileId: string): string {
+  const params = new URLSearchParams()
+  const token = getAuthToken()
+  if (token) params.set('token', token)
+  return `${apiBase()}/api/admin/media/thumb/${encodeURIComponent(fileId)}?${params.toString()}`
+}
+
+export async function createFolder(name: string, slug?: string, collectionId?: string) {
+  return callApi(
+    '/admin/media/folder',
+    { method: 'POST', body: JSON.stringify({ name, slug, collection_id: collectionId }) },
     true,
   )
 }
 
-/**
- * Media URLs untuk <video src> / <img src>. Tag media tidak bisa
- * mengirim header Authorization, jadi apikey dan token disampaikan
- * sebagai query param (Supabase gateway menerima `apikey` via url param;
- * fungsi admin-media menerima token via `?token=` untuk stream/thumb).
- */
-function mediaUrl(path: string): string {
-  const params = new URLSearchParams({
-    apikey: import.meta.env.VITE_SUPABASE_ANON_KEY ?? '',
-  })
-  const token = getAuthToken()
-  if (token) params.set('token', token)
-  return `${functionsBase()}/admin-media${path}?${params.toString()}`
-}
-
-export function adminStreamUrl(fileId: string): string {
-  return mediaUrl(`/stream/${encodeURIComponent(fileId)}`)
-}
-
-export function adminThumbUrl(fileId: string): string {
-  return mediaUrl(`/thumb/${encodeURIComponent(fileId)}`)
-}
-
-export async function createFolder(name: string, slug?: string, collectionId?: string) {
-  return callFunction('admin-media', '/folder', {
-    method: 'POST',
-    body: JSON.stringify({ name, slug, collection_id: collectionId }),
-  }, true)
-}
-
 export async function renameItem(itemId: string, newName: string) {
-  return callFunction('admin-media', '/rename', {
-    method: 'PATCH',
-    body: JSON.stringify({ itemId, newName }),
-  }, true)
+  return callApi(
+    '/admin/media/rename',
+    { method: 'PATCH', body: JSON.stringify({ itemId, newName }) },
+    true,
+  )
 }
 
 export async function moveItem(itemId: string, targetFolderId: string) {
-  return callFunction('admin-media', '/move', {
-    method: 'PATCH',
-    body: JSON.stringify({ itemId, targetFolderId }),
-  }, true)
+  return callApi(
+    '/admin/media/move',
+    { method: 'PATCH', body: JSON.stringify({ itemId, targetFolderId }) },
+    true,
+  )
 }
 
 export async function deleteItem(itemId: string) {
-  return callFunction('admin-media', '/item', {
-    method: 'DELETE',
-    body: JSON.stringify({ itemId, confirm: 'DELETE' }),
-  }, true)
+  return callApi(
+    '/admin/media/item',
+    { method: 'DELETE', body: JSON.stringify({ itemId, confirm: 'DELETE' }) },
+    true,
+  )
 }
 
 export async function listCollectionsAdmin() {
-  const { data, error } = await supabase
-    .from('collections')
-    .select('id, name, slug, drive_folder_id, is_active, created_at')
-    .order('created_at', { ascending: false })
-  if (error) throw new ApiError(error.message || 'Gagal memuat sesi acara.', 0)
-  return (data ?? []) as Array<{
-    id: string
-    name: string
-    slug: string
-    drive_folder_id: string | null
-    is_active: boolean
-    created_at: string
-  }>
+  return callApi<
+    Array<{
+      id: string
+      name: string
+      slug: string
+      drive_folder_id: string | null
+      is_active: boolean
+      created_at: string
+    }>
+  >('/admin/collections', {}, true)
 }
 
 export async function setCollectionActive(id: string, isActive: boolean) {
-  const { error } = await supabase
-    .from('collections')
-    .update({ is_active: isActive })
-    .eq('id', id)
-  if (error) throw new ApiError(error.message || 'Gagal mengubah status sesi.', 0)
+  await callApi(
+    `/admin/collections/${encodeURIComponent(id)}`,
+    { method: 'PATCH', body: JSON.stringify({ is_active: isActive }) },
+    true,
+  )
 }
 
 export async function renameCollection(
@@ -374,11 +333,11 @@ export async function renameCollection(
   if (driveFolderId) {
     await renameItem(driveFolderId, trimmed)
   }
-  const { error } = await supabase
-    .from('collections')
-    .update({ name: trimmed })
-    .eq('id', id)
-  if (error) throw new ApiError(error.message || 'Gagal mengubah nama sesi.', 0)
+  await callApi(
+    `/admin/collections/${encodeURIComponent(id)}`,
+    { method: 'PATCH', body: JSON.stringify({ name: trimmed }) },
+    true,
+  )
 }
 
 export async function deleteCollection(id: string, driveFolderId: string | null) {
@@ -386,12 +345,10 @@ export async function deleteCollection(id: string, driveFolderId: string | null)
     try {
       await deleteItem(driveFolderId)
     } catch (err) {
-      // Jika folder sudah dihapus manual di Drive (404), tetap lanjut hapus baris DB.
       if (!(err instanceof ApiError && err.status === 404)) {
         throw err
       }
     }
   }
-  const { error } = await supabase.from('collections').delete().eq('id', id)
-  if (error) throw new ApiError(error.message || 'Gagal menghapus sesi acara.', 0)
+  await callApi(`/admin/collections/${encodeURIComponent(id)}`, { method: 'DELETE' }, true)
 }

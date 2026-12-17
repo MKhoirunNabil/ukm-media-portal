@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react'
-import { supabase } from './supabase'
+import { getAuthToken } from './authToken'
 
 const blobCache = new Map<string, string>()
 
 /**
- * Mengambil gambar/thumbnail terproteksi menggunakan header Authorization + apikey
+ * Mengambil gambar/thumbnail terproteksi menggunakan header Authorization
  * (untuk admin) atau X-Gallery-Token (untuk galeri publik) dengan cache blob.
  */
 export function useAuthMediaUrl(
@@ -42,14 +42,11 @@ export function useAuthMediaUrl(
 
     ;(async () => {
       try {
-        const headers: Record<string, string> = {
-          apikey: import.meta.env.VITE_SUPABASE_ANON_KEY ?? '',
-        }
+        const headers: Record<string, string> = {}
         if (galleryToken) {
           headers['X-Gallery-Token'] = galleryToken
         } else {
-          const { data } = await supabase.auth.getSession()
-          const token = data.session?.access_token
+          const token = getAuthToken()
           if (token) headers.Authorization = `Bearer ${token}`
         }
 

@@ -1,0 +1,10 @@
+name = "ukm-media-portal"
+compatibility_date = "2025-01-01"
+pages_build_output_dir = "dist"
+
+# Hubungkan database D1 dengan binding name `DB` di Cloudflare Pages Dashboard:
+# Settings -> Functions -> D1 database bindings -> Variable name: DB
+[[d1_databases]]
+binding = "DB"
+database_name = "ukm-media-db"
+database_id = "6049f2cb-4efc-4a8d-8a5e-f14cbfb31242"

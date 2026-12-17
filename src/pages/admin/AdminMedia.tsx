@@ -26,7 +26,6 @@ import { ImageLightbox } from '../../components/ImageLightbox'
 import { RenameDialog, MoveDialog, DeleteDialog } from '../../components/ItemDialogs'
 import { Modal } from '../../components/Modal'
 import { useToast, Spinner } from '../../components/Toast'
-import { supabase } from '../../lib/supabase'
 
 const SORT_OPTIONS = [
   { value: 'newest', label: 'Terbaru' },
@@ -196,31 +195,14 @@ export default function AdminMedia() {
     }
   }
 
-  const handleDownload = async (item: MediaItem) => {
-    try {
-      const { data } = await supabase.auth.getSession()
-      const token = data.session?.access_token
-      const res = await fetch(adminStreamUrl(item.id), {
-        headers: {
-          apikey: import.meta.env.VITE_SUPABASE_ANON_KEY ?? '',
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
-      })
-      if (!res.ok) {
-        toast.show('error', 'Gagal mendownload file.')
-        return
-      }
-      const blob = await res.blob()
-      const url = URL.createObjectURL(blob)
-      const a = document.createElement('a')
-      a.href = url
-      a.download = item.name
-      a.click()
-      URL.revokeObjectURL(url)
-      toast.show('success', 'File didownload.')
-    } catch {
-      toast.show('error', 'Gagal mendownload file.')
-    }
+  const handleDownload = (item: MediaItem) => {
+    const url = adminStreamUrl(item.id, true)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = item.name
+    document.body.appendChild(a)
+    a.click()
+    a.remove()
   }
 
   const handleRename = async (newName: string) => {

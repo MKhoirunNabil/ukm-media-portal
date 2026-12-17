@@ -406,9 +406,8 @@ export default function AdminSettings() {
         <section className="surface flex items-start gap-3 p-5">
           <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-zinc-500" />
           <p className="text-xs text-zinc-500">
-            Token Google Drive dan kata sandi hanya disimpan di basis data dengan hak akses
-            service role. File asli tidak pernah melewati server Supabase atau Cloudflare —
-            peserta mengirim byte langsung ke Google Drive.
+            Token Google Drive hanya disimpan di basis data Cloudflare D1 melalui Pages Functions.
+            File asli tidak pernah tersimpan di Cloudflare — peserta mengirim byte langsung ke Google Drive.
           </p>
         </section>
 

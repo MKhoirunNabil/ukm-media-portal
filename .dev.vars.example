@@ -1,0 +1,11 @@
+# Templat variabel lingkungan untuk pengujian lokal (`npx wrangler pages dev dist`)
+# Salin menjadi `.dev.vars` (jangan pernah commit `.dev.vars` ke Git).
+
+ADMIN_EMAIL=admin@organisasi.id
+ADMIN_PASSWORD=GantiDenganKataSandiKuat
+JWT_SECRET=GantiDenganStringAcakMinimal32Karakter
+
+GOOGLE_CLIENT_ID=YOUR_GOOGLE_CLIENT_ID
+GOOGLE_CLIENT_SECRET=YOUR_GOOGLE_CLIENT_SECRET
+GOOGLE_REDIRECT_URI=http://localhost:8788/admin/settings/drive/callback
+ALLOWED_ORIGIN=http://localhost:8788,http://localhost:5173

@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { LogIn, Mail, Lock } from 'lucide-react'
-import { supabase } from '../lib/supabase'
+import { adminLogin } from '../lib/api'
 import { useToast } from '../components/Toast'
 
 export default function AdminLogin() {
@@ -19,14 +19,7 @@ export default function AdminLogin() {
     }
     setLoading(true)
     try {
-      const { error } = await supabase.auth.signInWithPassword({
-        email: email.trim(),
-        password,
-      })
-      if (error) {
-        toast.show('error', error.message === 'Invalid login credentials' ? 'Email atau kata sandi salah.' : error.message)
-        return
-      }
+      await adminLogin(email.trim(), password)
       toast.show('success', 'Berhasil masuk.')
       navigate('/admin/media', { replace: true })
     } catch (err) {

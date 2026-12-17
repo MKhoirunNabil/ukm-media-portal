@@ -161,7 +161,7 @@ export default function Home() {
 
     setSubmitting(true)
     try {
-      await runUploadQueue(
+      const results = await runUploadQueue(
         queue.map((q) => q.file),
         async (file) => {
           const session = await createUploadSession({
@@ -185,9 +185,9 @@ export default function Home() {
           )
         },
       )
-      const failed = queue.filter((q) => q.status === 'failed')
-      if (failed.length) {
-        toast.show('error', `${failed.length} file gagal dikirim. Lihat daftar di atas.`)
+      const failedCount = results.filter((r) => !r.ok).length
+      if (failedCount > 0) {
+        toast.show('error', `${failedCount} file gagal dikirim. Lihat daftar di atas.`)
       } else {
         toast.show('success', 'Semua file berhasil masuk ke Google Drive.')
         setQueue([])

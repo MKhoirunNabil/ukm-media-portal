@@ -36,6 +36,7 @@ interface UploadTask {
 interface SliceResult {
   ok: boolean
   error?: string
+  driveFileId?: string
 }
 
 /**
@@ -56,6 +57,7 @@ export async function uploadFileChunked(
   const { file, sessionIdentifier, uploadUrl, uploaderName } = task
   const total = file.size
   let sent = 0
+  let driveFileId: string | undefined
 
   onStatus('uploading')
 
@@ -70,7 +72,6 @@ export async function uploadFileChunked(
       if (sliceResult.ok) break
       if (attempt < MAX_CHUNK_RETRIES) {
         onStatus('paused', `Mencoba lagi (${attempt}/${MAX_CHUNK_RETRIES})…`)
-        // Small backoff before retry.
         await new Promise((r) => setTimeout(r, 1500 * attempt))
       }
     }
@@ -80,12 +81,16 @@ export async function uploadFileChunked(
       throw new Error(sliceResult.error || 'Gagal mengirim file.')
     }
 
+    if (sliceResult.driveFileId) driveFileId = sliceResult.driveFileId
     sent = end + 1
   }
 
   // All chunks sent — verify completion server-side.
   onStatus('uploading', 'Memverifikasi file di Google Drive…')
-  const completion = await completeUpload({ session_identifier: sessionIdentifier })
+  const completion = await completeUpload({
+    session_identifier: sessionIdentifier,
+    drive_file_id: driveFileId,
+  })
 
   if (completion.status !== 'completed' || !completion.receipt) {
     onStatus('failed', 'Verifikasi upload gagal. Silakan coba lagi.')
@@ -133,9 +138,16 @@ function putSlice(
 
     xhr.onload = () => {
       clearTimeout(timeout)
-      // 200/201 = session complete; 206/308 = chunk accepted, continue.
+      // 200/201 = session complete; 308 = chunk accepted, continue.
       if (xhr.status >= 200 && xhr.status < 300) {
-        finish({ ok: true })
+        let driveFileId: string | undefined
+        try {
+          const parsed = xhr.responseText ? (JSON.parse(xhr.responseText) as { id?: string }) : null
+          if (parsed?.id) driveFileId = parsed.id
+        } catch {
+          /* ignore non-JSON body */
+        }
+        finish({ ok: true, driveFileId })
       } else if (xhr.status === 308) {
         finish({ ok: true })
       } else {
@@ -157,12 +169,7 @@ function putSlice(
 
     xhr.open('PUT', uploadUrl, true)
     xhr.setRequestHeader('Content-Type', file.type || 'application/octet-stream')
-    xhr.setRequestHeader(
-      'Content-Range',
-      `bytes ${start}-${end}/${file.size}`,
-    )
-    xhr.setRequestHeader('Content-Length', String(contentLength))
-    xhr.setRequestHeader('x-goog-upload-command', 'upload, finalize')
+    xhr.setRequestHeader('Content-Range', `bytes ${start}-${end}/${file.size}`)
     xhr.send(file.slice(start, end + 1))
   })
 }
